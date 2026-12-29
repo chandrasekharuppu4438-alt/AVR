@@ -53,7 +53,7 @@ export function BookingDocumentsPanel() {
     }
     setFeedback({
       tone: 'ok',
-      msg: `Registered ${res.data.documentRef} (${res.data.category} v${res.data.version}) under private path ${res.data.storageObjectPath}.`,
+      msg: `Metadata registered: ${res.data.documentRef} (${res.data.category} v${res.data.version}). Binary file upload is disabled on Firebase Spark — no file was uploaded to cloud storage (intended private path: ${res.data.storageObjectPath}).`,
     });
     setTitle('');
     setFileName('');
@@ -104,8 +104,8 @@ export function BookingDocumentsPanel() {
           <p className="mt-1 text-[var(--aja-text-muted)]">{esignStatus.message}</p>
         </div>
         <div className="rounded-lg border border-[var(--aja-border)] bg-[var(--aja-surface)] p-4 text-xs">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--aja-accent)]">
-            Private Document Storage Architecture ({storageStatus.status})
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[#E5B354]">
+            Binary Document Storage Disabled on Spark ({storageStatus.status})
           </p>
           <p className="mt-1 text-[var(--aja-text-muted)]">{storageStatus.message}</p>
         </div>

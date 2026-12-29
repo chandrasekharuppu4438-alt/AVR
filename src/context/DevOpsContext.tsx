@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { getRuntimeFirebaseConfig } from '../lib/firebaseConfig';
 import {
   AppEnvironment,
   BackupJobRecord,
@@ -282,16 +282,18 @@ export const DevOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const capabilities = useMemo(() => getDevOpsCapabilities(activeRole), [activeRole]);
 
+  const runtimeFirebaseConfig = useMemo(() => getRuntimeFirebaseConfig(), []);
+
   const envHealth = useMemo(
     () =>
       buildEnvironmentHealthReport({
         activeEnvironment: state.activeEnvironment,
-        firebaseConfig,
+        firebaseConfig: runtimeFirebaseConfig,
         envReport,
         firebaseStatus,
         appUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
       }),
-    [state.activeEnvironment, envReport, firebaseStatus]
+    [state.activeEnvironment, runtimeFirebaseConfig, envReport, firebaseStatus]
   );
 
   const firebaseServices = useMemo(() => {
@@ -309,7 +311,8 @@ export const DevOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       authUserSignedIn: Boolean(user),
       firestoreErrorCount: firestoreErrors,
       authErrorCount: authErrors,
-      storageBucketConfigured: Boolean(firebaseConfig.storageBucket),
+      // Spark plan restriction: Firebase Storage is disabled
+      storageBucketConfigured: false,
       appCheckConfigured,
     });
   }, [state.operationalLogs, firebaseStatus, user, envReport.items]);

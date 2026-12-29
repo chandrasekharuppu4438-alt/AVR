@@ -1789,8 +1789,8 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       entityType: 'DOCUMENT',
       entityId: doc.documentRef,
       bookingId: doc.bookingId,
-      action: 'BOOKING_DOCUMENT_UPLOADED',
-      details: `Document ${doc.documentRef} (${doc.category} v${doc.version}) uploaded to private path ${doc.storageObjectPath}.`,
+      action: 'BOOKING_DOCUMENT_METADATA_REGISTERED',
+      details: `Document metadata ${doc.documentRef} (${doc.category} v${doc.version}) registered (binary upload disabled on Firebase Spark; intended private path ${doc.storageObjectPath}).`,
     });
 
     return { ok: true, data: doc };

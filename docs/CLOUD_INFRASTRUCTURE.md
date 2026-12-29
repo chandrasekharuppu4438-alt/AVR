@@ -3,7 +3,7 @@
 ## Environment Separation Strategy
 | Environment | Purpose | Firebase / Cloud Setup | Runtime URL |
 |---|---|---|---|
-| **Development** | Feature builds, rule linting, local tests | Dedicated dev Firebase project / AI Studio Starter Tier (`protean-cairn-24flp`) | `https://ais-dev-befgz7uvggkwv7jeglwhvi-499886375805.asia-east1.run.app` |
+| **Development** | Feature builds, rule linting, local tests | Dedicated dev Firebase project / AI Studio Starter Tier (`ajarealventures`) | `https://ais-dev-befgz7uvggkwv7jeglwhvi-499886375805.asia-east1.run.app` |
 | **Staging** | Pre-release QA, UAT, RERA doc verification | Isolated staging Firebase project + test gateway keys | Dedicated staging Cloud Run / Hosting preview |
 | **Production** | Live customer, agent & financial operations | User-owned GCP/Firebase project (Cloud Billing enabled, IAM, PITR backups) | Custom production domain (HTTPS / HSTS) |
 
@@ -28,5 +28,5 @@ All third-party integrations remain behind replaceable adapter modules with secr
 - `.env.example` contains **placeholders ONLY** (zero real API keys, tokens, or credentials).
 - Production secrets must live in **AI Studio Secrets** or **Google Cloud Secret Manager**.
 - Client-side `VITE_*` variables are restricted exclusively to intentionally public configuration values.
-- **`src/lib/configValidation.ts`**: Non-blocking configuration validator that detects `CONFIGURED`, `PLACEHOLDER`, and `MISSING` variables across `CLIENT_PUBLIC`, `SERVER_ONLY`, and `EXTERNAL_ADAPTER` scopes, emits clear actionable remediation messages (`REQUIRED FOR PRODUCTION` vs `DEFERRED / OPTIONAL`), validates `firebase-applet-config.json` fields, and **never prints or leaks secret values**.
+- **`src/lib/configValidation.ts`**: Non-blocking configuration validator that detects `CONFIGURED`, `PLACEHOLDER`, and `MISSING` variables across `CLIENT_PUBLIC`, `SERVER_ONLY`, and `EXTERNAL_ADAPTER` scopes, emits clear actionable remediation messages (`REQUIRED FOR PRODUCTION` vs `DEFERRED / OPTIONAL`), validates `.env.local / src/lib/firebaseConfig.ts` fields, and **never prints or leaks secret values**.
 - Surfaced read-only in **Member Portal → Ch.2 Architecture → Configuration Validation & Missing-Variable Readiness** (no API key input fields in the browser UI).

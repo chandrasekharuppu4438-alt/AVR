@@ -4,7 +4,7 @@
 Chapter 8 extends AJA Real Estate's Firebase-first architecture with an authoritative, deterministic, integer-paise financial management layer covering commission calculations, immutable ledgers, ledger-derived agent wallets, multi-stage approvals and settlements, configurable TDS/GST tax governance, agent payouts, cross-ledger reconciliation, and executive financial statements.
 
 ## 2. Authoritative Database & Single Source of Truth
-- **Database**: Firebase Firestore (`ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`) remains the sole authoritative production database. No MongoDB, PostgreSQL, or duplicate database engines are introduced.
+- **Database**: Firebase Firestore (`(default)`) remains the sole authoritative production database. No MongoDB, PostgreSQL, or duplicate database engines are introduced.
 - **Workspace-Scoped Collections (`FIRESTORE_FINANCE_COLLECTIONS`)**:
   - `workspaces/{wsId}/commissionCalculations`
   - `workspaces/{wsId}/commissionLedger`

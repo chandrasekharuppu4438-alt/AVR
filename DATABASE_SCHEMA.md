@@ -1,10 +1,10 @@
 # AJA Real Estate — Database Schema
 
-## Active Production Store: Firebase Firestore
-- **Project ID**: `protean-cairn-24flp`
-- **Database ID**: `ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`
+## Active Production Store: Cloud Firestore
+- **Project ID**: `ajarealventures` (Spark Plan)
+- **Database ID**: `(default)`
 - **Blueprint Source of Truth**: `/firebase-blueprint.json`
-- **Enforced Security Rules**: `/firestore.rules` (deployed)
+- **Enforced Security Rules**: `/firestore.rules` (hardened; awaiting approved deployment)
 
 ### Collections
 1. `/users/{userId}` — Private authenticated profile (`uid`, `displayName`, `email`, `photoURL`, `createdAt`, `updatedAt`). PII isolated to owner or admin.
@@ -18,7 +18,7 @@
 9. `/workspaces/{workspaceId}/auditLogs/{auditId}` — Immutable append-only audit trail (`action`, `entityRef`, `details`, `actorName`, `createdAt`). Update/Delete denied.
 
 ### DEC-04 Decision: Firebase-First (RESOLVED — Chapter 2.4)
-- **Authoritative Store**: **Firebase Firestore (Enterprise Edition)** (`protean-cairn-24flp` / `ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`).
+- **Authoritative Store**: **Cloud Firestore (`ajarealventures` / `(default)`)**.
 - **MongoDB Atlas**: **NOT adopted** — avoids dual-database drift, split security rules, and duplicate operational cost.
 - **Conventions**: `ownerId` tenant key on every workspace doc, deterministic `ws_{uid}` workspace ID, ISO-8601 UTC timestamps, soft-delete/terminal-status flags (never hard-delete `payments`, `commissions`, `walletTransactions`, or `auditLogs`).
 - **Planned Ch. 3+ Subcollections**: `plots`, `walletTransactions`, `payoutRequests`, `promotions`, `salesTargets`, `notifications`, `aiConversations` (strictly isolated from finance).

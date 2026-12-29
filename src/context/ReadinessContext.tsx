@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { getRuntimeFirebaseConfig } from '../lib/firebaseConfig';
 import {
   AiAdvisoryCapabilitySpec,
   AiGatewayAdapterStatus,
@@ -129,7 +129,7 @@ export const ReadinessProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const { envReport, firebaseStatus } = useMemo(
-    () => getSafeClientConfigReport(firebaseConfig),
+    () => getSafeClientConfigReport(getRuntimeFirebaseConfig()),
     []
   );
 

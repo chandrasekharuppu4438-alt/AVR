@@ -1,7 +1,7 @@
 # Submodule 12.5 — Environment Configuration, Secrets & Domain Readiness
 
 ## Safe Client Config Inspection
-Chapter 12 integrates `getSafeClientConfigReport(firebaseConfig)` from `src/lib/configValidation.ts` to inspect public `VITE_*` configuration and `firebase-applet-config.json` completeness without ever reading or serializing server-side secrets.
+Chapter 12 integrates `getSafeClientConfigReport(firebaseConfig)` from `src/lib/configValidation.ts` to inspect public `VITE_*` configuration and `.env.local / src/lib/firebaseConfig.ts` completeness without ever reading or serializing server-side secrets.
 
 ## Production Cutover Requirements
 - Enforce HTTPS/SSL on custom domain (`APP_URL`).

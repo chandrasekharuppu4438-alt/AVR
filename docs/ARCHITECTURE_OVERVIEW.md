@@ -18,8 +18,8 @@ AJA Real Estate is engineered on a **Firebase-first, layered architecture** reso
    - Enforces the 5-column rate pool (`₹2,000 | ₹1,800 | ₹1,500 | ₹1,200 | ₹1,000`), cadre entitlements (`MM: 50%` → `Sr ED: 100%`, `CC: 0%`), missing-cadre roll-up, same-rank zero payout (`DEC-01`), proportional partial collections, and mandatory human approval for promotions.
    - **Zero AI participation** in calculating, verifying, or approving financial transactions.
 5. **Authoritative Database Layer (Firebase Firestore — Enterprise Edition)**
-   - Project ID: `protean-cairn-24flp`
-   - Database ID: `ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`
+   - Project ID: `ajarealventures`
+   - Database ID: `(default)`
    - Strong ACID transactions, immutable append-only `auditLogs`, and terminal locks on verified payments and approved commissions.
 6. **Cloud Storage & External Service Adapters**
    - Planned adapters behind strict interfaces: Cloud Storage (KYC & signed PDFs), Payment Gateway (Razorpay/UPI), Email, SMS/WhatsApp, and Google Maps.
@@ -33,7 +33,7 @@ AJA Real Estate is engineered on a **Firebase-first, layered architecture** reso
 - Pulling cloud data merges saved leads and audit logs across signed-in devices via `AjaStoreContext.mergeCloudData`.
 
 ## Platform Constraint Note (Honesty Guarantee)
-In the current Google AI Studio preview container (Starter Tier Google-hosted Firebase project), the **Firebase Admin SDK** cannot perform privileged IAM operations (server-side Firestore writes, Auth user management, token revocation checks). Upgrading `protean-cairn-24flp` to a user-owned GCP project with Cloud Billing enables deploying the trusted backend tier for all `BACKEND_REQUIRED` endpoints without changing the Firestore schema.
+In the current Google AI Studio preview container (Starter Tier Google-hosted Firebase project), the **Firebase Admin SDK** cannot perform privileged IAM operations (server-side Firestore writes, Auth user management, token revocation checks). Upgrading `ajarealventures` to a user-owned GCP project with Cloud Billing enables deploying the trusted backend tier for all `BACKEND_REQUIRED` endpoints without changing the Firestore schema.
 
 ## Preserved Existing Features
 All 16 existing capabilities (two-way sync, push/pull leads & audit logs, executive reports, stacked inventory chart, 5-column rate exposure, TDS/cash reconciliation, CSV/print exports, public & portal EMI planners, Chapter 1 SRS, business rules, promotion rules, and commission engine) remain intact.

@@ -123,7 +123,10 @@ test('.env.example contains placeholders only and no live secrets or private key
   const envPath = path.resolve(process.cwd(), '.env.example');
   const content = fs.readFileSync(envPath, 'utf8');
   assert.ok(content.includes('GEMINI_API_KEY="MY_GEMINI_API_KEY"'));
-  assert.ok(content.includes('VITE_FIREBASE_PROJECT_ID="MY_PROJECT_ID"'));
+  assert.ok(content.includes('VITE_FIREBASE_PROJECT_ID=ajarealventures'));
+  assert.ok(content.includes('VITE_FIREBASE_AUTH_DOMAIN=ajarealventures.firebaseapp.com'));
+  assert.ok(content.includes('VITE_FIREBASE_API_KEY='));
+  assert.ok(content.includes('VITE_FIREBASE_DATABASE_URL='));
   assert.ok(!/AIza[0-9A-Za-z\-_]{35}/.test(content), 'Real Google API key detected in .env.example');
   assert.ok(!/-----BEGIN (RSA |EC )?PRIVATE KEY-----/.test(content), 'Private key detected in .env.example');
   assert.ok(!/sk-[0-9A-Za-z]{20,}/.test(content), 'Secret token detected in .env.example');
@@ -175,7 +178,7 @@ test('configValidation flags placeholders without blocking preview development',
   assert.equal(report.errors.length, 0);
   assert.equal(isPlaceholderValue('MY_GEMINI_API_KEY'), true);
   assert.equal(isPlaceholderValue('remixed-project-id'), true);
-  assert.equal(isPlaceholderValue('protean-cairn-24flp'), false);
+  assert.equal(isPlaceholderValue('ajarealventures'), false);
 });
 
 test('configValidation emits clear production error messages for missing required keys', () => {
@@ -206,17 +209,25 @@ test('CONFIG_VAR_SPECS aligns with every key documented in .env.example', () => 
   });
 });
 
-test('validateFirebaseConfigObject validates live firebase-applet-config.json without errors', () => {
-  const liveCfg = JSON.parse(
-    fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8')
-  );
-  const validRes = validateFirebaseConfigObject(liveCfg);
+test('validateFirebaseConfigObject validates Spark-compatible ajarealventures config without requiring storageBucket', () => {
+  const validRes = validateFirebaseConfigObject({
+    apiKey: 'AIzaSyTestValidWebKey1234567890abcdef',
+    authDomain: 'ajarealventures.firebaseapp.com',
+    projectId: 'ajarealventures',
+    messagingSenderId: '720894417345',
+    appId: '1:720894417345:web:bca380a3225f645a403740',
+    firestoreDatabaseId: '(default)',
+  });
   assert.equal(validRes.valid, true);
   assert.equal(validRes.missingKeys.length, 0);
   assert.equal(validRes.placeholderKeys.length, 0);
 
-  const badRes = validateFirebaseConfigObject({ projectId: 'remixed-project-id' });
+  const badRes = validateFirebaseConfigObject({
+    projectId: 'remixed-project-id',
+    authDomain: 'ajarealventures. firebaseapp.com',
+  });
   assert.equal(badRes.valid, false);
   assert.ok(badRes.placeholderKeys.includes('projectId'));
-  assert.ok(badRes.missingKeys.includes('firestoreDatabaseId'));
+  assert.ok(badRes.missingKeys.includes('apiKey'));
+  assert.ok(badRes.errors.some((e) => e.includes('whitespace')));
 });

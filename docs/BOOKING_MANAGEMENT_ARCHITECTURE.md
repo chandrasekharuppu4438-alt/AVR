@@ -4,7 +4,7 @@
 Chapter 7 establishes AJA Real Estate's end-to-end **Property Booking and Sales Management** subsystem (`7.1`–`7.9`) inside the existing Firebase-first React/TypeScript platform while preserving 100% of Chapters 1–6 functionality, live `firestore.rules`, Firestore synchronization, the differential commission engine (`CC = 0%`), Executive Reports, EMI Planners, Public Website, Property Discovery, and Advanced CRM.
 
 ## 2. Authoritative Database & Backward-Compatibility Design
-- **Sole Authoritative Database**: Firebase Firestore (`ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111` in project `protean-cairn-24flp`). No MongoDB, PostgreSQL, or duplicate database is introduced.
+- **Sole Authoritative Database**: Firebase Firestore (`(default)` in project `ajarealventures`). No MongoDB, PostgreSQL, or duplicate database is introduced.
 - **Backward-Compatible Status Mapping** (`src/lib/booking/bookingFirestoreConfig.ts`):
   - Existing live `firestore.rules` enforce `/workspaces/{workspaceId}/bookings/{bookingId}` (`status in ['CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED']`, `collectedAmount <= agreementAmount`, terminal lock on `CANCELLED`) and `/workspaces/{workspaceId}/payments/{paymentId}` (`status in ['PENDING', 'VERIFIED', 'REJECTED']`, terminal lock once leaving `PENDING`).
   - Chapter 7's 13-stage extended booking lifecycle (`DRAFT`, `PENDING_VERIFICATION`, `PENDING_APPROVAL`, `APPROVED`, `CONFIRMED`, `PAYMENT_PENDING`, `PARTIALLY_PAID`, `FULLY_PAID`, `CANCEL_REQUESTED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED`, `REJECTED`) and 7-stage payment lifecycle (`INITIATED`, `PENDING`, `SUBMITTED`, `VERIFIED`, `FAILED`, `REJECTED`, `REVERSED`) map losslessly to the live rules without weakening any existing security rule.

@@ -54,9 +54,9 @@ export const CHAPTER_2_META = {
   phase: 'Architecture & Technical Foundation',
   title: 'System Architecture & Technology Selection',
   dec04Decision: 'FIREBASE_FIRST' as const,
-  authoritativeDatabase: 'Firebase Firestore (Enterprise Edition)',
-  firestoreDatabaseId: 'ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111',
-  firebaseProjectId: 'protean-cairn-24flp',
+  authoritativeDatabase: 'Cloud Firestore ((default) — Spark Plan)',
+  firestoreDatabaseId: '(default)',
+  firebaseProjectId: 'ajarealventures',
   summaryNote:
     'Standardizes AJA Real Estate on a Firebase-first architecture preserving live Firestore sync, rules, and React/Vite frontend. Eliminates duplicate databases (no MongoDB Atlas) while isolating sensitive financial writes behind documented trusted-backend boundaries.',
 };

@@ -3,7 +3,7 @@
 ## Defense-in-Depth Security Controls
 
 ### Active Today
-- **Declarative Database Security**: `firestore.rules` audited via `@firebase/eslint-plugin-security-rules` (`npx eslint firestore.rules`, exit code 0) and deployed to `protean-cairn-24flp`.
+- **Declarative Database Security**: `firestore.rules` audited via `@firebase/eslint-plugin-security-rules` (`npx eslint firestore.rules`, exit code 0) and deployed to `ajarealventures`.
 - **Owner Isolation**: All `list` queries enforce `ownerId == request.auth.uid || isAdmin()`.
 - **Immutable Financial Trails**: `auditLogs` are strictly append-only; `payments` lock upon `VERIFIED`/`REJECTED`; `commissions` lock upon `APPROVED`/`REVERSED`.
 - **CC 0% Enforcement**: `workspaces.ccCommissionPercent == 0`, `commissions.rank` enum excludes `'CC'`, and `commissionEngine.ts` forces `CC = 0%`.

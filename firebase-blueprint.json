@@ -38,7 +38,7 @@
     },
     "AdminMarker": {
       "title": "Admin Marker",
-      "description": "Trusted marker document granting executive admin oversight.",
+      "description": "Trusted marker document granting executive admin oversight (first admin provisioned via Firebase Console).",
       "type": "object",
       "properties": {
         "uid": {
@@ -52,12 +52,97 @@
           "format": "email",
           "maxLength": 200
         },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
         "grantedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
-      "required": ["uid", "email", "grantedAt"]
+      "required": ["uid", "email", "grantedBy", "grantedAt"]
+    },
+    "RoleRecord": {
+      "title": "Trusted Role Record",
+      "description": "Authoritative role assignment keyed by Firebase Auth UID (zero self-promotion).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["CHAIRMAN", "SENIOR_MANAGEMENT", "MANAGER", "AGENT", "CUSTOMER"]
+        },
+        "cadreRank": {
+          "type": "string",
+          "enum": ["CC", "SRED", "ED", "DED", "CGM", "GM", "DGM", "SMM", "MM"]
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orgUnitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "managerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seniorManagementUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED", "REVOKED"]
+        },
+        "assignedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "status", "assignedBy", "createdAt", "updatedAt"]
     },
     "Workspace": {
       "title": "AJA Workspace",
@@ -421,7 +506,7 @@
     },
     "AuditLogRecord": {
       "title": "Audit Log Record",
-      "description": "Append-only operational audit record inside a workspace.",
+      "description": "Append-only operational audit record inside a workspace (non-privileged client actions only).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -429,6 +514,16 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["CLIENT_APP"]
         },
         "action": {
           "type": "string",
@@ -455,7 +550,26 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "action", "entityRef", "details", "actorName", "createdAt"]
+      "required": ["ownerId", "actorUid", "source", "action", "entityRef", "details", "actorName", "createdAt"]
+    },
+    "WorkspaceMember": {
+      "title": "Workspace Member",
+      "description": "Admin-provisioned workspace membership and organizational hierarchy assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["CHAIRMAN", "SENIOR_MANAGEMENT", "MANAGER", "AGENT", "CUSTOMER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "REVOKED"] },
+        "orgUnitId": { "type": "string", "maxLength": 64 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "seniorManagementUid": { "type": "string", "maxLength": 128 },
+        "assignedBy": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "workspaceId", "role", "status", "assignedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -467,9 +581,17 @@
       "schema": { "$ref": "#/entities/AdminMarker" },
       "description": "Trusted admin marker registry."
     },
+    "/roles/{userId}": {
+      "schema": { "$ref": "#/entities/RoleRecord" },
+      "description": "Authoritative server/admin-managed RBAC role registry."
+    },
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },
-      "description": "Owner-scoped AJA Real Estate cloud workspace root document."
+      "description": "Organization or personal AJA Real Estate workspace root document."
+    },
+    "/workspaces/{workspaceId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Trusted admin-provisioned workspace membership and team/orgUnit hierarchy."
     },
     "/workspaces/{workspaceId}/ventures/{ventureId}": {
       "schema": { "$ref": "#/entities/VentureRecord" },

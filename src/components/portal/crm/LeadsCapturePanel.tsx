@@ -419,8 +419,8 @@ export function LeadsCapturePanel({
       {/* Private Attachment Metadata Modal */}
       <ModalDialog
         open={Boolean(attachLeadId)}
-        title={`Private Lead Attachments (${attachLeadId ?? ''})`}
-        description="Attachments are scoped to PRIVATE_CRM_STAFF metadata references."
+        title={`Private Lead Attachment Metadata (${attachLeadId ?? ''})`}
+        description="Metadata-only references scoped to PRIVATE_CRM_STAFF. Binary file upload is unavailable on Firebase Spark — no file is uploaded to cloud storage."
         onClose={() => setAttachLeadId(null)}
       >
         {attachLeadId && (

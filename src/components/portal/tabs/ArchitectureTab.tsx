@@ -23,7 +23,7 @@ import {
 } from '../../../data/chapter2Architecture';
 import { API_DESIGN_CONVENTIONS, API_DOMAINS, API_V1_ENDPOINTS, ExecutionBoundary } from '../../../lib/apiContract';
 import { getSafeClientConfigReport } from '../../../lib/configValidation';
-import firebaseConfig from '../../../../firebase-applet-config.json';
+import { getRuntimeFirebaseConfig } from '../../../lib/firebaseConfig';
 import { exportToCsv, exportToJson } from '../../../lib/exportUtils';
 
 const CORE_FLOW_LAYERS = [
@@ -94,7 +94,7 @@ export function ArchitectureTab() {
     };
   }, []);
 
-  const configReport = useMemo(() => getSafeClientConfigReport(firebaseConfig), []);
+  const configReport = useMemo(() => getSafeClientConfigReport(getRuntimeFirebaseConfig()), []);
 
   const handleExportCsv = () => {
     exportToCsv(

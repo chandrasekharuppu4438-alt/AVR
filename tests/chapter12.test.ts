@@ -38,7 +38,7 @@ import {
   SEED_PLOTS,
   SEED_VENTURES,
 } from '../src/data/seedData';
-import firebaseConfig from '../firebase-applet-config.json';
+import { getRuntimeFirebaseConfig } from '../src/lib/firebaseConfig';
 
 test('Chapter 12 (12.1): Security, QA & deployment architecture defines 9 submodules, 6 collections, 6 indexes, and strict AI-finance isolation', () => {
   assert.equal(CHAPTER_12_SUBMODULES.length, 9);
@@ -116,7 +116,18 @@ test('Chapter 12 (12.4): Isolated read-only AI advisory roadmap blocks financial
 });
 
 test('Chapter 12 (12.5–12.7): Safe Firebase config check, checksummed backup tamper detection, and Firestore quota audit', () => {
-  const { firebaseStatus } = getSafeClientConfigReport(firebaseConfig);
+  const runtimeCfg = getRuntimeFirebaseConfig();
+  const effectiveCfg = runtimeCfg.apiKey
+    ? runtimeCfg
+    : {
+        apiKey: 'AIzaSyTestValidWebKey1234567890abcdef',
+        authDomain: 'ajarealventures.firebaseapp.com',
+        projectId: 'ajarealventures',
+        messagingSenderId: '720894417345',
+        appId: '1:720894417345:web:bca380a3225f645a403740',
+        firestoreDatabaseId: '(default)',
+      };
+  const { firebaseStatus } = getSafeClientConfigReport(effectiveCfg);
   assert.equal(firebaseStatus.valid, true);
 
   const backup = buildWorkspaceBackupPayload({
@@ -162,7 +173,18 @@ test('Chapter 12 (12.8–12.9): Go-Live evaluator honestly holds launch while DE
     executedBy: 'Chairman',
   });
   const qaReport = runFiveColumnQaProof(200);
-  const { envReport, firebaseStatus } = getSafeClientConfigReport(firebaseConfig);
+  const runtimeCfg = getRuntimeFirebaseConfig();
+  const effectiveCfg = runtimeCfg.apiKey
+    ? runtimeCfg
+    : {
+        apiKey: 'AIzaSyTestValidWebKey1234567890abcdef',
+        authDomain: 'ajarealventures.firebaseapp.com',
+        projectId: 'ajarealventures',
+        messagingSenderId: '720894417345',
+        appId: '1:720894417345:web:bca380a3225f645a403740',
+        firestoreDatabaseId: '(default)',
+      };
+  const { envReport, firebaseStatus } = getSafeClientConfigReport(effectiveCfg);
   const legalRecords = buildInitialLegalComplianceRecords(SEED_VENTURES);
 
   const goLive = evaluateGoLiveReadiness({

@@ -8,7 +8,7 @@ import type {
  * Chapter 8.1 — Financial Management Firestore Collections, Indexing & Governance Config
  *
  * Database Architecture Decision (preserved from Ch.2–Ch.7):
- * - Firebase Firestore (`ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`)
+ * - Cloud Firestore (`ajarealventures` / `(default)`)
  *   is the sole authoritative production database.
  * - Live `firestore.rules` enforce:
  *   `/workspaces/{wsId}/commissions/{commissionId}` where

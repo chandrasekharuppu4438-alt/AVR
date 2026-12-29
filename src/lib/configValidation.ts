@@ -47,9 +47,11 @@ export interface FirebaseConfigCandidate {
   apiKey?: string;
   authDomain?: string;
   projectId?: string;
+  databaseURL?: string;
   storageBucket?: string;
   messagingSenderId?: string;
   appId?: string;
+  measurementId?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -88,58 +90,74 @@ export const CONFIG_VAR_SPECS: ConfigVarSpec[] = [
   {
     key: 'VITE_FIREBASE_API_KEY',
     scope: 'CLIENT_PUBLIC',
-    requiredInProduction: false,
+    requiredInProduction: true,
     requiredInPreview: false,
-    description: 'Optional override for Firebase web API key (active default loaded from firebase-applet-config.json).',
-    remediation: 'Keep firebase-applet-config.json in sync or set VITE_FIREBASE_API_KEY for staging/prod overrides.',
+    description: 'Firebase Web App API key for project ajarealventures (restrict to required APIs & authorized origins).',
+    remediation: 'Set VITE_FIREBASE_API_KEY in .env.local or deployment environment.',
   },
   {
     key: 'VITE_FIREBASE_AUTH_DOMAIN',
     scope: 'CLIENT_PUBLIC',
-    requiredInProduction: false,
+    requiredInProduction: true,
     requiredInPreview: false,
-    description: 'Optional override for Firebase Auth domain.',
-    remediation: 'Match the authorized domain in Firebase Authentication settings.',
+    description: 'Firebase Authentication domain (ajarealventures.firebaseapp.com).',
+    remediation: 'Set VITE_FIREBASE_AUTH_DOMAIN to match the authorized domain in Firebase Authentication settings.',
   },
   {
     key: 'VITE_FIREBASE_PROJECT_ID',
     scope: 'CLIENT_PUBLIC',
+    requiredInProduction: true,
+    requiredInPreview: false,
+    description: 'Target Firebase project ID (ajarealventures).',
+    remediation: 'Set VITE_FIREBASE_PROJECT_ID to the target Firebase project ID.',
+  },
+  {
+    key: 'VITE_FIREBASE_DATABASE_URL',
+    scope: 'CLIENT_PUBLIC',
     requiredInProduction: false,
     requiredInPreview: false,
-    description: 'Optional override for Firebase project ID.',
-    remediation: 'Provide target dev/staging/prod Firebase project ID.',
+    description: 'Optional Realtime Database URL (intentionally blank; RTDB is unused and locked with deny-all rules).',
+    remediation: 'Leave blank unless a real-time feature explicitly requires Realtime Database.',
   },
   {
     key: 'VITE_FIREBASE_STORAGE_BUCKET',
     scope: 'CLIENT_PUBLIC',
     requiredInProduction: false,
     requiredInPreview: false,
-    description: 'Optional override for Cloud Storage bucket (KYC & PDF statements).',
-    remediation: 'Enable Firebase Cloud Storage and set the bucket name when activating uploads.',
+    description: 'Disabled on Firebase Spark plan — Firebase Storage must not be initialized.',
+    remediation: 'Leave unset on Spark plan; document/image binary uploads require an approved private storage alternative or Blaze.',
   },
   {
     key: 'VITE_FIREBASE_MESSAGING_SENDER_ID',
     scope: 'CLIENT_PUBLIC',
-    requiredInProduction: false,
+    requiredInProduction: true,
     requiredInPreview: false,
-    description: 'Optional override for Firebase messaging sender ID.',
-    remediation: 'Copy sender ID from Firebase project web app settings.',
+    description: 'Firebase Web App messaging sender ID.',
+    remediation: 'Set VITE_FIREBASE_MESSAGING_SENDER_ID from Firebase Console Web App settings.',
   },
   {
     key: 'VITE_FIREBASE_APP_ID',
     scope: 'CLIENT_PUBLIC',
+    requiredInProduction: true,
+    requiredInPreview: false,
+    description: 'Firebase Web App ID.',
+    remediation: 'Set VITE_FIREBASE_APP_ID from Firebase Console Web App settings.',
+  },
+  {
+    key: 'VITE_FIREBASE_MEASUREMENT_ID',
+    scope: 'CLIENT_PUBLIC',
     requiredInProduction: false,
     requiredInPreview: false,
-    description: 'Optional override for Firebase web app ID.',
-    remediation: 'Copy web app ID from Firebase project settings.',
+    description: 'Optional Google Analytics Measurement ID (activated only after DPDP analytics consent).',
+    remediation: 'Set VITE_FIREBASE_MEASUREMENT_ID if Google Analytics is enabled in Firebase Console.',
   },
   {
     key: 'VITE_FIREBASE_DATABASE_ID',
     scope: 'CLIENT_PUBLIC',
     requiredInProduction: false,
     requiredInPreview: false,
-    description: 'Optional override for named Firestore Enterprise database ID.',
-    remediation: 'Match firestoreDatabaseId in firebase-applet-config.json (never leave pointing at wrong DB).',
+    description: 'Cloud Firestore database ID (defaults to "(default)" on ajarealventures).',
+    remediation: 'Leave as "(default)" for the standard Cloud Firestore database.',
   },
   {
     key: 'VITE_FIREBASE_APP_CHECK_SITE_KEY',
@@ -332,14 +350,14 @@ export function validateEnvironmentConfig(
 export function validateFirebaseConfigObject(
   candidate: FirebaseConfigCandidate | null | undefined
 ): FirebaseConfigValidationResult {
+  // Spark-compatible required keys: storageBucket is intentionally NOT required,
+  // and Firestore defaults to "(default)" when firestoreDatabaseId is omitted.
   const requiredKeys: (keyof FirebaseConfigCandidate)[] = [
     'apiKey',
     'authDomain',
     'projectId',
-    'storageBucket',
     'messagingSenderId',
     'appId',
-    'firestoreDatabaseId',
   ];
 
   const missingKeys: string[] = [];
@@ -352,7 +370,7 @@ export function validateFirebaseConfigObject(
       missingKeys: [...requiredKeys],
       placeholderKeys: [],
       errors: [
-        'Firebase configuration object is missing. Restore firebase-applet-config.json before enabling cloud sync.',
+        'Firebase configuration object is missing. Configure VITE_FIREBASE_* environment variables before enabling cloud sync.',
       ],
     };
   }
@@ -362,18 +380,26 @@ export function validateFirebaseConfigObject(
     if (typeof val !== 'string' || !val.trim()) {
       missingKeys.push(key);
       errors.push(
-        `Missing Firebase config field "${key}". Cloud sync cannot run properly until firebase-applet-config.json defines "${key}".`
+        `Missing Firebase config field "${key}". Set the corresponding VITE_FIREBASE_* environment variable.`
       );
     } else if (isPlaceholderValue(val)) {
       placeholderKeys.push(key);
       errors.push(
-        `Firebase config field "${key}" still uses a placeholder value. Run Firebase provisioning before syncing live data.`
+        `Firebase config field "${key}" still uses a placeholder value. Supply the real value from Firebase Console.`
       );
     }
   }
 
+  if (typeof candidate.authDomain === 'string' && candidate.authDomain.trim()) {
+    if (/\s/.test(candidate.authDomain)) {
+      errors.push('Firebase authDomain must not contain whitespace.');
+    } else if (!/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(candidate.authDomain.trim())) {
+      errors.push('Firebase authDomain is not a valid hostname.');
+    }
+  }
+
   return {
-    valid: missingKeys.length === 0 && placeholderKeys.length === 0,
+    valid: missingKeys.length === 0 && placeholderKeys.length === 0 && errors.length === 0,
     missingKeys,
     placeholderKeys,
     errors,
@@ -381,8 +407,8 @@ export function validateFirebaseConfigObject(
 }
 
 /**
- * Safe browser-side summary that checks Vite public overrides without reading
- * or exposing any private server-side secrets.
+ * Safe browser-side summary that checks Vite public environment configuration
+ * without reading or exposing any private server-side secrets.
  */
 export function getSafeClientConfigReport(
   firebaseConfigObj: FirebaseConfigCandidate
@@ -395,18 +421,21 @@ export function getSafeClientConfigReport(
       ? (import.meta.env as Record<string, string | undefined>)
       : {};
 
-  // Only inspect intentionally public VITE_* keys plus fallback Firebase status.
+  // Only inspect intentionally public VITE_* keys plus resolved Firebase status.
   const safeMap: Record<string, string | undefined> = {
-    VITE_FIREBASE_API_KEY: viteEnv.VITE_FIREBASE_API_KEY ?? firebaseConfigObj.apiKey,
-    VITE_FIREBASE_AUTH_DOMAIN: viteEnv.VITE_FIREBASE_AUTH_DOMAIN ?? firebaseConfigObj.authDomain,
-    VITE_FIREBASE_PROJECT_ID: viteEnv.VITE_FIREBASE_PROJECT_ID ?? firebaseConfigObj.projectId,
-    VITE_FIREBASE_STORAGE_BUCKET:
-      viteEnv.VITE_FIREBASE_STORAGE_BUCKET ?? firebaseConfigObj.storageBucket,
+    VITE_FIREBASE_API_KEY: viteEnv.VITE_FIREBASE_API_KEY || firebaseConfigObj.apiKey,
+    VITE_FIREBASE_AUTH_DOMAIN: viteEnv.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigObj.authDomain,
+    VITE_FIREBASE_PROJECT_ID: viteEnv.VITE_FIREBASE_PROJECT_ID || firebaseConfigObj.projectId,
+    VITE_FIREBASE_DATABASE_URL: viteEnv.VITE_FIREBASE_DATABASE_URL || firebaseConfigObj.databaseURL,
+    // Spark plan: Storage intentionally disabled
+    VITE_FIREBASE_STORAGE_BUCKET: undefined,
     VITE_FIREBASE_MESSAGING_SENDER_ID:
-      viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ?? firebaseConfigObj.messagingSenderId,
-    VITE_FIREBASE_APP_ID: viteEnv.VITE_FIREBASE_APP_ID ?? firebaseConfigObj.appId,
+      viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigObj.messagingSenderId,
+    VITE_FIREBASE_APP_ID: viteEnv.VITE_FIREBASE_APP_ID || firebaseConfigObj.appId,
+    VITE_FIREBASE_MEASUREMENT_ID:
+      viteEnv.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfigObj.measurementId,
     VITE_FIREBASE_DATABASE_ID:
-      viteEnv.VITE_FIREBASE_DATABASE_ID ?? firebaseConfigObj.firestoreDatabaseId,
+      viteEnv.VITE_FIREBASE_DATABASE_ID || firebaseConfigObj.firestoreDatabaseId || '(default)',
     VITE_FIREBASE_APP_CHECK_SITE_KEY: viteEnv.VITE_FIREBASE_APP_CHECK_SITE_KEY,
   };
 

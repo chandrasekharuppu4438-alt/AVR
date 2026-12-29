@@ -2,8 +2,8 @@
 
 ## DEC-04 Decision: Firebase-First (RESOLVED)
 - **Selected Authoritative Database**: **Firebase Firestore (Enterprise Edition)**
-- **Project ID**: `protean-cairn-24flp`
-- **Database ID**: `ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`
+- **Project ID**: `ajarealventures`
+- **Database ID**: `(default)`
 - **MongoDB Atlas Status**: **NOT adopted.** Introducing MongoDB Atlas alongside live Firestore would create dual-database drift, split security models, double backup costs, and require external secrets incompatible with Starter Tier.
 
 ### 3-Way Trade-Off Matrix

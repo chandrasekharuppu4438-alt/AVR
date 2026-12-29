@@ -23,6 +23,21 @@ import {
   Venture,
 } from '../types/aja';
 
+export const ALLOWED_CLIENT_AUDIT_ACTIONS = [
+  'WORKSPACE_SYNCED',
+  'LEAD_CAPTURED',
+  'LEAD_STATUS_UPDATED',
+  'LEAD_NOTE_ADDED',
+  'SITE_VISIT_SCHEDULED',
+  'BOOKING_DRAFT_SUBMITTED',
+  'PAYMENT_CLAIM_SUBMITTED',
+  'DOCUMENT_METADATA_REGISTERED',
+] as const;
+
+export function isAllowedClientAuditAction(action: string): boolean {
+  return (ALLOWED_CLIENT_AUDIT_ACTIONS as readonly string[]).includes(action);
+}
+
 export function sanitizeId(raw: string, fallback = 'item'): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
   return cleaned || fallback;
@@ -206,6 +221,7 @@ export async function pushSnapshotToCloud(
   user: User,
   payload: {
     activeRole: UserRole;
+    isTrustedAdmin?: boolean;
     prefs: CommChannelPrefs;
     ventures: Venture[];
     leads: Lead[];
@@ -217,6 +233,7 @@ export async function pushSnapshotToCloud(
 ): Promise<CloudWorkspaceCounts> {
   const workspaceId = await ensureUserAndWorkspace(user, payload.activeRole, payload.prefs);
   const path = `workspaces/${workspaceId}`;
+  const allowPrivilegedSync = Boolean(payload.isTrustedAdmin);
 
   try {
     const getExistingIds = async (sub: string): Promise<Set<string>> => {
@@ -249,27 +266,29 @@ export async function pushSnapshotToCloud(
     const now = serverTimestamp();
     let writesQueued = 0;
 
-    // Only write new records to stay idempotent, immutable-safe, and quota-efficient
-    payload.ventures.slice(0, 8).forEach((v) => {
-      const id = sanitizeId(v.ventureCode);
-      if (existingVentures.has(id)) return;
-      batch.set(doc(db, 'workspaces', workspaceId, 'ventures', id), {
-        ownerId: user.uid,
-        ventureCode: sanitizeId(v.ventureCode).slice(0, 32),
-        name: clampStr(v.name, 120, 'Venture'),
-        location: clampStr(v.location, 160, 'Andhra Pradesh'),
-        district: clampStr(v.district, 80, 'Guntur'),
-        reraNumber: clampStr(v.reraNumber, 64, 'RERA-REF'),
-        totalAcres: Math.max(1, Math.min(10000, Number(v.totalAcres) || 10)),
-        pricePerSqYd: Math.max(100, Math.min(500000, Number(v.pricePerSqYd) || 15000)),
-        defaultRateColumn: v.defaultRateColumn,
-        status: v.status,
-        createdAt: now,
-        updatedAt: now,
+    // Only trusted verified admins may write venture master records from the client
+    if (allowPrivilegedSync) {
+      payload.ventures.slice(0, 8).forEach((v) => {
+        const id = sanitizeId(v.ventureCode);
+        if (existingVentures.has(id)) return;
+        batch.set(doc(db, 'workspaces', workspaceId, 'ventures', id), {
+          ownerId: user.uid,
+          ventureCode: sanitizeId(v.ventureCode).slice(0, 32),
+          name: clampStr(v.name, 120, 'Venture'),
+          location: clampStr(v.location, 160, 'Andhra Pradesh'),
+          district: clampStr(v.district, 80, 'Guntur'),
+          reraNumber: clampStr(v.reraNumber, 64, 'RERA-REF'),
+          totalAcres: Math.max(1, Math.min(10000, Number(v.totalAcres) || 10)),
+          pricePerSqYd: Math.max(100, Math.min(500000, Number(v.pricePerSqYd) || 15000)),
+          defaultRateColumn: v.defaultRateColumn,
+          status: v.status,
+          createdAt: now,
+          updatedAt: now,
+        });
+        existingVentures.add(id);
+        writesQueued++;
       });
-      existingVentures.add(id);
-      writesQueued++;
-    });
+    }
 
     payload.leads.slice(0, 8).forEach((l) => {
       const id = sanitizeId(l.leadId);
@@ -293,88 +312,83 @@ export async function pushSnapshotToCloud(
       writesQueued++;
     });
 
-    payload.bookings.slice(0, 8).forEach((b) => {
-      const id = sanitizeId(b.bookingId);
-      if (existingBookings.has(id)) return;
-      const agreementAmount = Math.max(1, Number(b.agreementAmount) || 1);
-      const collectedAmount = Math.max(0, Math.min(agreementAmount, Number(b.collectedAmount) || 0));
-      batch.set(doc(db, 'workspaces', workspaceId, 'bookings', id), {
-        ownerId: user.uid,
-        bookingId: sanitizeId(b.bookingId).slice(0, 40),
-        ventureId: sanitizeId(b.ventureId).slice(0, 64),
-        plotNumber: clampStr(b.plotNumber, 32, 'A-01'),
-        customerName: clampStr(b.customerName, 120, 'Buyer'),
-        agentMemberId: sanitizeId(b.agentMemberId).slice(0, 32),
-        areaSqYd: Math.max(1, Math.min(100000, Number(b.areaSqYd) || 183)),
-        rateColumn: b.rateColumn,
-        agreementAmount,
-        collectedAmount,
-        status: b.status,
-        createdAt: now,
-        updatedAt: now,
-      });
-      existingBookings.add(id);
-      writesQueued++;
-    });
-
-    payload.payments.slice(0, 8).forEach((p) => {
-      const id = sanitizeId(p.paymentId);
-      if (existingPayments.has(id)) return;
-      batch.set(doc(db, 'workspaces', workspaceId, 'payments', id), {
-        ownerId: user.uid,
-        paymentId: sanitizeId(p.paymentId).slice(0, 40),
-        bookingId: sanitizeId(p.bookingId).slice(0, 40),
-        customerName: clampStr(p.customerName, 120, 'Buyer'),
-        amount: Math.max(1, Math.min(500000000, Number(p.amount) || 1)),
-        method: p.method,
-        reference: clampStr(p.reference, 64, 'REF-001'),
-        status: p.status,
-        createdAt: now,
-        updatedAt: now,
-      });
-      existingPayments.add(id);
-      writesQueued++;
-    });
-
-    // Strictly exclude Chairman Club (CC) from commission sync
-    payload.commissions
-      .filter((c) => c.rank !== 'CC')
+    // Non-admin browsers may only submit PENDING_APPROVAL bookings with collectedAmount == 0
+    // (booking confirmations and ownership changes require trusted backend authorization).
+    payload.bookings
+      .filter((b) => b.status === 'PENDING_APPROVAL')
       .slice(0, 8)
-      .forEach((c) => {
-        const id = sanitizeId(c.commissionId);
-        if (existingComms.has(id)) return;
-        batch.set(doc(db, 'workspaces', workspaceId, 'commissions', id), {
+      .forEach((b) => {
+        const id = sanitizeId(b.bookingId);
+        if (existingBookings.has(id)) return;
+        const agreementAmount = Math.max(1, Number(b.agreementAmount) || 1);
+        batch.set(doc(db, 'workspaces', workspaceId, 'bookings', id), {
           ownerId: user.uid,
-          commissionId: sanitizeId(c.commissionId).slice(0, 40),
-          bookingId: sanitizeId(c.bookingId).slice(0, 40),
-          paymentId: sanitizeId(c.paymentId).slice(0, 40),
-          recipientMemberId: sanitizeId(c.recipientMemberId).slice(0, 32),
-          recipientName: clampStr(c.recipientName, 120, 'Advisor'),
-          rank: c.rank,
-          differentialPercent: Math.max(0, Math.min(100, Number(c.differentialPercent) || 0)),
-          commissionAmount: Math.max(0, Math.min(50000000, Number(c.commissionAmount) || 0)),
-          status: c.status,
+          bookingId: sanitizeId(b.bookingId).slice(0, 40),
+          ventureId: sanitizeId(b.ventureId).slice(0, 64),
+          plotNumber: clampStr(b.plotNumber, 32, 'A-01'),
+          customerName: clampStr(b.customerName, 120, 'Buyer'),
+          agentMemberId: sanitizeId(b.agentMemberId).slice(0, 32),
+          areaSqYd: Math.max(1, Math.min(100000, Number(b.areaSqYd) || 183)),
+          rateColumn: b.rateColumn,
+          agreementAmount,
+          collectedAmount: 0,
+          status: 'PENDING_APPROVAL',
           createdAt: now,
           updatedAt: now,
         });
-        existingComms.add(id);
+        existingBookings.add(id);
         writesQueued++;
       });
 
-    payload.auditLogs.slice(0, 6).forEach((a) => {
-      const id = sanitizeId(a.id);
-      if (existingAudits.has(id)) return;
-      batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', id), {
-        ownerId: user.uid,
-        action: clampStr(a.action, 64, 'EVENT'),
-        entityRef: clampStr(a.entityRef, 64, 'REF'),
-        details: clampStr(a.details, 500, 'Synced to cloud'),
-        actorName: clampStr(a.actorName, 120, 'User'),
-        createdAt: now,
+    // Browsers may only submit PENDING payment claims; payment verification, rejections,
+    // and commission ledger entries are strictly restricted to trusted backend Admin SDK writes.
+    payload.payments
+      .filter((p) => p.status === 'PENDING')
+      .slice(0, 8)
+      .forEach((p) => {
+        const id = sanitizeId(p.paymentId);
+        if (existingPayments.has(id)) return;
+        batch.set(doc(db, 'workspaces', workspaceId, 'payments', id), {
+          ownerId: user.uid,
+          paymentId: sanitizeId(p.paymentId).slice(0, 40),
+          bookingId: sanitizeId(p.bookingId).slice(0, 40),
+          customerName: clampStr(p.customerName, 120, 'Buyer'),
+          amount: Math.max(1, Math.min(500000000, Number(p.amount) || 1)),
+          method: p.method,
+          reference: clampStr(p.reference, 64, 'REF-001'),
+          status: 'PENDING',
+          createdAt: now,
+          updatedAt: now,
+        });
+        existingPayments.add(id);
+        writesQueued++;
       });
-      existingAudits.add(id);
-      writesQueued++;
-    });
+
+    // Commission entries are intentionally NOT written from browser clients.
+    // firestore.rules enforces backend-only writes for commissions, commissionLedger,
+    // walletTransactions, settlements, and payouts (with CC strictly 0% / excluded).
+
+    // Only non-privileged client operational audit logs may be created from the browser.
+    // Security-critical and financial audit events are strictly backend-generated.
+    payload.auditLogs
+      .filter((a) => isAllowedClientAuditAction(a.action))
+      .slice(0, 6)
+      .forEach((a) => {
+        const id = sanitizeId(a.id);
+        if (existingAudits.has(id)) return;
+        batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', id), {
+          ownerId: user.uid,
+          actorUid: user.uid,
+          source: 'CLIENT_APP',
+          action: clampStr(a.action, 64, 'EVENT'),
+          entityRef: clampStr(a.entityRef, 64, 'REF'),
+          details: clampStr(a.details, 500, 'Synced to cloud'),
+          actorName: clampStr(a.actorName, 120, 'User'),
+          createdAt: now,
+        });
+        existingAudits.add(id);
+        writesQueued++;
+      });
 
     if (writesQueued > 0) {
       await batch.commit();

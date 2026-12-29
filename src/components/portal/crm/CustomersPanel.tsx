@@ -585,6 +585,9 @@ export function CustomersPanel({
               <p className="font-semibold text-[var(--aja-text)]">
                 Authorized Document References ({selectedCustomer.documents.length})
               </p>
+              <p className="text-[11px] text-[var(--aja-text-muted)]">
+                Metadata references only. Binary KYC/customer document upload is disabled on Firebase Spark (no public file storage used).
+              </p>
               {selectedCustomer.documents.map((d) => (
                 <div key={d.id} className="flex items-center justify-between rounded border border-[var(--aja-border)] px-2.5 py-1.5">
                   <span className="inline-flex items-center gap-1.5 text-[var(--aja-text)]">

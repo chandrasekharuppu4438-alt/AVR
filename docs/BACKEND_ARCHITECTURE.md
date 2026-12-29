@@ -4,7 +4,7 @@
 - The active workspace currently runs as a **React + Vite SPA** connecting directly to **Firebase Auth** and **Firebase Firestore** via the client SDK, protected by deployed, ESLint-audited `firestore.rules`.
 - **No fake Express server or stub financial endpoints** have been added.
 - Per platform constraints, **Firebase Admin SDK** operations requiring IAM (server-side Firestore writes, Auth user management, token revocation checks) are **unavailable on Google-hosted Starter Tier projects**.
-- **Path to Trusted Backend**: When moving beyond prototype/preview to live money handling, upgrade Firebase project `protean-cairn-24flp` to a standard user-owned GCP project (attaching Cloud Billing) and deploy the Express/Cloud Functions API tier described below using Application Default Credentials (zero service account JSON files).
+- **Path to Trusted Backend**: When moving beyond prototype/preview to live money handling, upgrade Firebase project `ajarealventures` to a standard user-owned GCP project (attaching Cloud Billing) and deploy the Express/Cloud Functions API tier described below using Application Default Credentials (zero service account JSON files).
 
 ## Modular Service Boundaries
 ```text

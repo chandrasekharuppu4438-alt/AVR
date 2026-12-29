@@ -3,12 +3,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net: default deny
+    // =========================================================================
+    // GLOBAL SAFETY NET: Strict Default Deny (Zero Public Access)
+    // =========================================================================
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // --- Primitive Helpers ---
+    // =========================================================================
+    // PRIMITIVE HELPERS
+    // =========================================================================
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
@@ -27,23 +31,156 @@ service cloud.firestore {
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
-    function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'chandrasekharuppu4438@gmail.com';
-    }
+
+    // =========================================================================
+    // TRUSTED GLOBAL OPERATOR & ORGANIZATION MEMBERSHIP HELPERS
+    // - HIGH-04: /admins/{uid} is Console/IAM/Backend-managed only (no browser writes)
+    //   and does NOT grant unrestricted cross-workspace data access.
+    // - LOW-02: Membership existence & active status are explicitly verified before
+    //   any helper dereferences member fields.
+    // - Never trusts workspaces/{wsId}.activeRoleLabel or browser role switchers.
+    // =========================================================================
     function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-    function isWorkspaceOwner(workspaceId) {
-      return isSignedIn() &&
+
+    function isActiveWorkspaceMember(workspaceId) {
+      let uid = request.auth.uid;
+      return isVerified() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid)).data.status == 'ACTIVE' &&
+        exists(/databases/$(database)/documents/roles/$(uid)) &&
+        get(/databases/$(database)/documents/roles/$(uid)).data.status == 'ACTIVE' &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid)).data.role ==
+          get(/databases/$(database)/documents/roles/$(uid)).data.role;
+    }
+
+    function wsMember(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data;
+    }
+
+    // Active workspace Chairman (must hold ACTIVE CHAIRMAN role AND ACTIVE workspace membership)
+    function isWsChairman(workspaceId) {
+      return isActiveWorkspaceMember(workspaceId) && wsMember(workspaceId).role == 'CHAIRMAN';
+    }
+
+    function isPersonalWorkspaceId(workspaceId) {
+      return isVerified() && workspaceId == 'ws_' + request.auth.uid;
+    }
+
+    function isPersonalWorkspaceOwner(workspaceId) {
+      return isPersonalWorkspaceId(workspaceId) &&
         exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
         get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
     }
 
-    // --- Entity Validation Blueprints (No existing()/diff() inside helpers) ---
-    function isValidUserProfile(data) {
-      return data.uid is string && data.uid == request.auth.uid && isValidCode(data.uid, 128) &&
+    // -------------------------------------------------------------------------
+    // DEFENSIVE INNER SCOPE HELPERS (LOW-02: called ONLY after isActiveWorkspaceMember)
+    // - HIGH-01: Agent org read depends strictly on assignedAgentUid / recipientUid (no ownerId fallback)
+    // - HIGH-02: Strict conjunctive Manager (teamId AND managerUid) & Senior Mgmt (orgUnitId AND seniorManagementUid)
+    // -------------------------------------------------------------------------
+    function matchesOrgReadScope(workspaceId, rec, allowCustomerOwn, agentUsesRecipient) {
+      let uid = request.auth.uid;
+      let m = wsMember(workspaceId);
+      return m.role == 'CHAIRMAN' ||
+        (m.role == 'SENIOR_MANAGEMENT' && ('orgUnitId' in m) && rec.orgUnitId == m.orgUnitId && rec.seniorManagementUid == uid) ||
+        (m.role == 'MANAGER' && ('teamId' in m) && rec.teamId == m.teamId && rec.managerUid == uid) ||
+        (m.role == 'AGENT' && (agentUsesRecipient ? rec.recipientUid == uid : rec.assignedAgentUid == uid)) ||
+        (allowCustomerOwn && m.role == 'CUSTOMER' && rec.customerUid == uid);
+    }
+
+    function matchesOrgCreateScope(workspaceId, rec, allowCustomerOwn) {
+      let uid = request.auth.uid;
+      let m = wsMember(workspaceId);
+      return m.role == 'CHAIRMAN' ||
+        (m.role == 'SENIOR_MANAGEMENT' &&
+          ('orgUnitId' in m) &&
+          rec.orgUnitId == m.orgUnitId &&
+          rec.seniorManagementUid == uid) ||
+        (m.role == 'MANAGER' &&
+          ('teamId' in m) &&
+          rec.teamId == m.teamId &&
+          rec.managerUid == uid &&
+          (!('orgUnitId' in m) || rec.orgUnitId == m.orgUnitId) &&
+          (!('seniorManagementUid' in m) || rec.seniorManagementUid == m.seniorManagementUid)) ||
+        (m.role == 'AGENT' &&
+          rec.assignedAgentUid == uid &&
+          ('teamId' in m) && rec.teamId == m.teamId &&
+          ('managerUid' in m) && rec.managerUid == m.managerUid &&
+          (!('orgUnitId' in m) || rec.orgUnitId == m.orgUnitId) &&
+          (!('seniorManagementUid' in m) || rec.seniorManagementUid == m.seniorManagementUid)) ||
+        (allowCustomerOwn && m.role == 'CUSTOMER' && rec.customerUid == uid);
+    }
+
+    function matchesOrgManagementScope(workspaceId, rec, allowManagerTeam) {
+      let uid = request.auth.uid;
+      let m = wsMember(workspaceId);
+      return m.role == 'CHAIRMAN' ||
+        (m.role == 'SENIOR_MANAGEMENT' && ('orgUnitId' in m) && rec.orgUnitId == m.orgUnitId && rec.seniorManagementUid == uid) ||
+        (allowManagerTeam && m.role == 'MANAGER' && ('teamId' in m) && rec.teamId == m.teamId && rec.managerUid == uid);
+    }
+
+    function canReadOrgScopedRecord(workspaceId, rec, allowCustomerOwn, agentUsesRecipient) {
+      return (isActiveWorkspaceMember(workspaceId) &&
+        matchesOrgReadScope(workspaceId, rec, allowCustomerOwn, agentUsesRecipient)) ||
+        (isPersonalWorkspaceId(workspaceId) && rec.ownerId == request.auth.uid);
+    }
+
+    function canCreateOrgScopedRecord(workspaceId, rec, allowCustomerOwn) {
+      return (isActiveWorkspaceMember(workspaceId) &&
+        matchesOrgCreateScope(workspaceId, rec, allowCustomerOwn)) ||
+        isPersonalWorkspaceOwner(workspaceId);
+    }
+
+    function canReadManagementScope(workspaceId, rec, allowManagerTeam, allowPersonalOwner) {
+      return (isActiveWorkspaceMember(workspaceId) &&
+        matchesOrgManagementScope(workspaceId, rec, allowManagerTeam)) ||
+        (allowPersonalOwner && isPersonalWorkspaceId(workspaceId) && rec.ownerId == request.auth.uid);
+    }
+
+    function isOrgStaffOrPersonalOwner(workspaceId) {
+      return (isActiveWorkspaceMember(workspaceId) &&
+        wsMember(workspaceId).role in ['CHAIRMAN', 'SENIOR_MANAGEMENT', 'MANAGER', 'AGENT']) ||
+        isPersonalWorkspaceOwner(workspaceId);
+    }
+
+    // MED-01: Verify payment claim links to an existing booking in the SAME workspace
+    // and that the submitting customer/agent/manager/SM is authorized for that booking.
+    function matchesOrgPaymentBookingLink(workspaceId, rec) {
+      let uid = request.auth.uid;
+      let m = wsMember(workspaceId);
+      let bk = get(/databases/$(database)/documents/workspaces/$(workspaceId)/bookings/$(rec.bookingId)).data;
+      return m.role == 'CHAIRMAN' ||
+        (m.role == 'SENIOR_MANAGEMENT' && ('orgUnitId' in m) && bk.orgUnitId == m.orgUnitId && bk.seniorManagementUid == uid) ||
+        (m.role == 'MANAGER' && ('teamId' in m) && bk.teamId == m.teamId && bk.managerUid == uid) ||
+        (m.role == 'AGENT' && bk.assignedAgentUid == uid && (!('customerUid' in bk) || rec.customerUid == bk.customerUid)) ||
+        (m.role == 'CUSTOMER' && bk.customerUid == uid && rec.customerUid == uid);
+    }
+
+    function canCreateLinkedPayment(workspaceId, rec) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)/bookings/$(rec.bookingId)) && (
+        (isActiveWorkspaceMember(workspaceId) &&
+          matchesOrgCreateScope(workspaceId, rec, true) &&
+          matchesOrgPaymentBookingLink(workspaceId, rec)) ||
+        (isPersonalWorkspaceOwner(workspaceId) &&
+          get(/databases/$(database)/documents/workspaces/$(workspaceId)/bookings/$(rec.bookingId)).data.ownerId == request.auth.uid)
+      );
+    }
+
+    // =========================================================================
+    // SCHEMA VALIDATION HELPERS (MED-02: Strict type & length checks on all optional fields)
+    // =========================================================================
+    function hasValidOptionalHierarchyFields(data) {
+      return (!('customerUid' in data) || isValidString(data.customerUid, 1, 128)) &&
+        (!('assignedAgentUid' in data) || isValidString(data.assignedAgentUid, 1, 128)) &&
+        (!('managerUid' in data) || isValidString(data.managerUid, 1, 128)) &&
+        (!('seniorManagementUid' in data) || isValidString(data.seniorManagementUid, 1, 128)) &&
+        (!('teamId' in data) || isValidString(data.teamId, 1, 64)) &&
+        (!('orgUnitId' in data) || isValidString(data.orgUnitId, 1, 64));
+    }
+
+    function isValidUserProfile(data, targetUserId) {
+      return data.uid is string && data.uid == targetUserId && isValidCode(data.uid, 128) &&
         isValidString(data.displayName, 1, 120) &&
         isValidString(data.email, 3, 200) &&
         (!('photoURL' in data) || isValidString(data.photoURL, 0, 500)) &&
@@ -51,10 +188,39 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidAdminMarker(data) {
+    function isValidRoleRecord(data) {
       return isValidCode(data.uid, 128) &&
         isValidString(data.email, 3, 200) &&
-        data.grantedAt is timestamp;
+        data.role in ['CHAIRMAN', 'SENIOR_MANAGEMENT', 'MANAGER', 'AGENT', 'CUSTOMER'] &&
+        (!('cadreRank' in data) || (
+          data.cadreRank in ['CC', 'SRED', 'ED', 'DED', 'CGM', 'GM', 'DGM', 'SMM', 'MM'] &&
+          (data.role == 'CHAIRMAN' ? data.cadreRank == 'CC' : data.cadreRank != 'CC')
+        )) &&
+        (!('memberId' in data) || isValidString(data.memberId, 1, 32)) &&
+        (!('workspaceId' in data) || isValidString(data.workspaceId, 1, 128)) &&
+        (!('orgUnitId' in data) || isValidString(data.orgUnitId, 1, 64)) &&
+        (!('teamId' in data) || isValidString(data.teamId, 1, 64)) &&
+        (!('managerUid' in data) || isValidString(data.managerUid, 1, 128)) &&
+        (!('seniorManagementUid' in data) || isValidString(data.seniorManagementUid, 1, 128)) &&
+        data.status in ['ACTIVE', 'SUSPENDED', 'REVOKED'] &&
+        isValidString(data.assignedBy, 2, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, workspaceId, targetUserId) {
+      return data.uid is string && data.uid == targetUserId &&
+        data.workspaceId is string && data.workspaceId == workspaceId &&
+        data.role in ['CHAIRMAN', 'SENIOR_MANAGEMENT', 'MANAGER', 'AGENT', 'CUSTOMER'] &&
+        data.status in ['ACTIVE', 'SUSPENDED', 'REVOKED'] &&
+        (!('orgUnitId' in data) || isValidString(data.orgUnitId, 1, 64)) &&
+        (!('teamId' in data) || isValidString(data.teamId, 1, 64)) &&
+        (!('managerUid' in data) || isValidString(data.managerUid, 1, 128)) &&
+        (!('seniorManagementUid' in data) || isValidString(data.seniorManagementUid, 1, 128)) &&
+        (!('memberId' in data) || isValidString(data.memberId, 1, 32)) &&
+        isValidString(data.assignedBy, 2, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidWorkspace(data) {
@@ -85,280 +251,456 @@ service cloud.firestore {
     }
 
     function isValidLead(data) {
-      return isValidCode(data.ownerId, 128) &&
-        isValidCode(data.leadId, 40) &&
+      return isValidString(data.ownerId, 1, 128) &&
+        isValidString(data.leadId, 2, 40) &&
         isValidString(data.customerName, 2, 120) &&
         isValidString(data.mobile, 6, 24) &&
         (!('email' in data) || isValidString(data.email, 0, 200)) &&
-        isValidCode(data.ventureId, 64) &&
+        isValidString(data.ventureId, 1, 64) &&
         (!('plotNumber' in data) || isValidString(data.plotNumber, 0, 32)) &&
         data.budget is number && data.budget >= 0 && data.budget <= 1000000000 &&
         data.source in ['WEBSITE', '3D_MASTERPLAN', 'REFERRAL', 'AGENT_APPLICATION'] &&
         data.status in ['NEW', 'CONTACTED', 'SITE_VISIT', 'CONVERTED', 'LOST'] &&
         (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
+        hasValidOptionalHierarchyFields(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return isValidString(data.ownerId, 1, 128) &&
+        isValidString(data.customerId, 2, 40) &&
+        isValidString(data.fullName, 2, 120) &&
+        isValidString(data.mobile, 6, 24) &&
+        (!('email' in data) || isValidString(data.email, 0, 200)) &&
+        hasValidOptionalHierarchyFields(data) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     function isValidBooking(data) {
-      return isValidCode(data.ownerId, 128) &&
-        isValidCode(data.bookingId, 40) &&
-        isValidCode(data.ventureId, 64) &&
+      return isValidString(data.ownerId, 1, 128) &&
+        isValidString(data.bookingId, 2, 40) &&
+        isValidString(data.ventureId, 1, 64) &&
         isValidString(data.plotNumber, 1, 32) &&
         isValidString(data.customerName, 2, 120) &&
-        isValidCode(data.agentMemberId, 32) &&
+        isValidString(data.agentMemberId, 2, 32) &&
         data.areaSqYd is number && data.areaSqYd > 0 && data.areaSqYd <= 100000 &&
         data.rateColumn in [2000, 1800, 1500, 1200, 1000] &&
         data.agreementAmount is number && data.agreementAmount > 0 &&
         data.collectedAmount is number && data.collectedAmount >= 0 && data.collectedAmount <= data.agreementAmount &&
         data.status in ['CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'] &&
+        hasValidOptionalHierarchyFields(data) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     function isValidPayment(data) {
-      return isValidCode(data.ownerId, 128) &&
-        isValidCode(data.paymentId, 40) &&
-        isValidCode(data.bookingId, 40) &&
+      return isValidString(data.ownerId, 1, 128) &&
+        isValidString(data.paymentId, 2, 40) &&
+        isValidString(data.bookingId, 2, 40) &&
         isValidString(data.customerName, 2, 120) &&
         data.amount is number && data.amount > 0 && data.amount <= 500000000 &&
         data.method in ['BANK_TRANSFER', 'UPI', 'CHEQUE', 'CASH'] &&
         isValidString(data.reference, 2, 64) &&
         data.status in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+        hasValidOptionalHierarchyFields(data) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidCommission(data) {
-      return isValidCode(data.ownerId, 128) &&
-        isValidCode(data.commissionId, 40) &&
-        isValidCode(data.bookingId, 40) &&
-        isValidCode(data.paymentId, 40) &&
-        isValidCode(data.recipientMemberId, 32) &&
-        isValidString(data.recipientName, 2, 120) &&
-        data.rank in ['MM', 'SMM', 'DGM', 'GM', 'CGM', 'DED', 'ED', 'SRED'] &&
-        data.differentialPercent is number && data.differentialPercent >= 0 && data.differentialPercent <= 100 &&
-        data.commissionAmount is number && data.commissionAmount >= 0 && data.commissionAmount <= 50000000 &&
-        data.status in ['PENDING', 'APPROVED', 'REVERSED'] &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+    // HIGH-03: Strict explicit allowlist of non-privileged client operational audit actions.
+    // Rejects all lowercase, reordered, whitespace-padded, unrecognized, financial, or security events.
+    function isAllowedClientAuditAction(action) {
+      return action is string && action in [
+        'WORKSPACE_SYNCED',
+        'LEAD_CAPTURED',
+        'LEAD_STATUS_UPDATED',
+        'LEAD_NOTE_ADDED',
+        'SITE_VISIT_SCHEDULED',
+        'BOOKING_DRAFT_SUBMITTED',
+        'PAYMENT_CLAIM_SUBMITTED',
+        'DOCUMENT_METADATA_REGISTERED'
+      ];
     }
 
-    function isValidAuditLog(data) {
-      return isValidCode(data.ownerId, 128) &&
-        isValidString(data.action, 2, 64) &&
+    function isValidClientAuditLog(data) {
+      return data.ownerId == request.auth.uid &&
+        data.actorUid == request.auth.uid &&
+        data.source == 'CLIENT_APP' &&
+        isAllowedClientAuditAction(data.action) &&
         isValidString(data.entityRef, 1, 64) &&
         isValidString(data.details, 1, 500) &&
         isValidString(data.actorName, 1, 120) &&
+        hasValidOptionalHierarchyFields(data) &&
         data.createdAt is timestamp;
     }
 
-    // --- Startup Connection Health Check ---
+    // =========================================================================
+    // STARTUP CONNECTION HEALTH CHECK
+    // =========================================================================
     match /test/connection {
       allow get: if isSignedIn();
       allow list, create, update, delete: if false;
     }
 
-    // --- Private User Profiles (PII Isolated) ---
+    // =========================================================================
+    // PRIVATE USER PROFILES (PII Isolated; Admin Profile Update Verified)
+    // =========================================================================
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isVerified() && isValidId(userId) && isOwner(userId) &&
         incoming().keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt']) &&
-        isValidUserProfile(incoming()) &&
+        isValidUserProfile(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) && (
-        isAdmin() || (
-          isOwner(userId) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
-        )
-      );
-      allow delete: if isValidId(userId) && isAdmin();
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
     }
 
-    // --- Trusted Admin Registry ---
-    match /admins/{userId} {
+    // =========================================================================
+    // TRUSTED GLOBAL ROLE REGISTRY (Zero Self-Promotion; Minimal Operator Writes)
+    // =========================================================================
+    match /roles/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(userId) && isAdmin() &&
-        incoming().keys().hasAll(['uid', 'email', 'grantedAt']) &&
-        incoming().keys().hasOnly(['uid', 'email', 'grantedAt']) &&
-        isValidAdminMarker(incoming()) &&
-        incoming().grantedAt == request.time;
-      allow update: if false;
-      allow delete: if isValidId(userId) && isAdmin();
+        userId != request.auth.uid &&
+        incoming().uid == userId &&
+        incoming().keys().hasAll(['uid', 'email', 'role', 'status', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'uid', 'email', 'role', 'cadreRank', 'memberId', 'workspaceId',
+          'orgUnitId', 'teamId', 'managerUid', 'seniorManagementUid',
+          'status', 'assignedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoleRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() &&
+        userId != request.auth.uid &&
+        isValidRoleRecord(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'role', 'cadreRank', 'memberId', 'workspaceId',
+          'orgUnitId', 'teamId', 'managerUid', 'seniorManagementUid',
+          'status', 'assignedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
-    // --- Owner-Scoped Cloud Workspaces ---
+    // =========================================================================
+    // TRUSTED ADMIN REGISTRY (HIGH-04: Console / GCP IAM / Admin SDK ONLY)
+    // Zero browser-side create, update, or delete permitted.
+    // =========================================================================
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // ORGANIZATION & WORKSPACE ROOT
+    // - Org data access requires active workspace membership (no global admin bypass)
+    // =========================================================================
     match /workspaces/{workspaceId} {
-      allow get: if isSignedIn() && isValidId(workspaceId) && (
+      allow get: if isVerified() && isValidId(workspaceId) && (
+        isActiveWorkspaceMember(workspaceId) ||
         (resource == null && workspaceId == 'ws_' + request.auth.uid) ||
-        (resource != null && existing().ownerId == request.auth.uid) ||
-        isAdmin()
+        (resource != null && workspaceId == 'ws_' + request.auth.uid && existing().ownerId == request.auth.uid)
       );
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(workspaceId) &&
-        incoming().ownerId == request.auth.uid &&
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(workspaceId) && (
+        isAdmin() || (workspaceId == 'ws_' + request.auth.uid && incoming().ownerId == request.auth.uid)
+      ) &&
         incoming().keys().hasAll(['ownerId', 'name', 'activeRoleLabel', 'ccCommissionPercent', 'emailEnabled', 'smsEnabled', 'whatsappConsent', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['ownerId', 'name', 'activeRoleLabel', 'ccCommissionPercent', 'emailEnabled', 'smsEnabled', 'whatsappConsent', 'createdAt', 'updatedAt']) &&
         isValidWorkspace(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(workspaceId) && isValidWorkspace(incoming()) && (
-        isAdmin() || (
-          existing().ownerId == request.auth.uid &&
-          incoming().ownerId == existing().ownerId &&
+      allow update: if isVerified() && isValidId(workspaceId) &&
+        incoming().ccCommissionPercent == 0 &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isValidWorkspace(incoming()) && (
+          isWsChairman(workspaceId) || (
+            workspaceId == 'ws_' + request.auth.uid &&
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'emailEnabled', 'smsEnabled', 'whatsappConsent', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // TRUSTED WORKSPACE MEMBERSHIP REGISTRY (Provisioned by Admin Only)
+      // -----------------------------------------------------------------------
+      match /members/{userId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(userId) && (
+          isOwner(userId) ||
+          isAdmin() ||
+          canReadManagementScope(workspaceId, existing(), true, false)
+        );
+        allow list: if isVerified() && isValidId(workspaceId) && (
+          isAdmin() ||
+          canReadManagementScope(workspaceId, existing(), true, false)
+        );
+        allow create: if isValidId(workspaceId) && isValidId(userId) && isAdmin() &&
+          userId != request.auth.uid &&
+          incoming().keys().hasAll(['uid', 'workspaceId', 'role', 'status', 'assignedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'uid', 'workspaceId', 'role', 'status', 'orgUnitId', 'teamId',
+            'managerUid', 'seniorManagementUid', 'memberId', 'assignedBy', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidWorkspaceMember(incoming(), workspaceId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(userId) && isAdmin() &&
+          userId != request.auth.uid &&
+          isValidWorkspaceMember(incoming(), workspaceId, userId) &&
+          incoming().uid == existing().uid &&
+          incoming().workspaceId == existing().workspaceId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'activeRoleLabel', 'emailEnabled', 'smsEnabled', 'whatsappConsent', 'updatedAt'])
-        )
-      );
-      allow delete: if isValidId(workspaceId) && isAdmin();
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'status', 'orgUnitId', 'teamId', 'managerUid',
+            'seniorManagementUid', 'memberId', 'assignedBy', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
 
-      // --- Ventures Subcollection ---
+      // -----------------------------------------------------------------------
+      // VENTURES SUBCOLLECTION (Workspace Chairman Write Only; Active Members Read)
+      // -----------------------------------------------------------------------
       match /ventures/{ventureId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(ventureId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-        allow create: if isVerified() && isValidId(workspaceId) && isValidId(ventureId) &&
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(ventureId) && (
+          isActiveWorkspaceMember(workspaceId) ||
+          (isPersonalWorkspaceId(workspaceId) && existing().ownerId == request.auth.uid)
+        );
+        allow list: if isVerified() && isValidId(workspaceId) && (
+          isActiveWorkspaceMember(workspaceId) ||
+          (isPersonalWorkspaceId(workspaceId) && existing().ownerId == request.auth.uid)
+        );
+        allow create: if isValidId(workspaceId) && isValidId(ventureId) &&
+          isWsChairman(workspaceId) &&
           incoming().ownerId == request.auth.uid &&
           incoming().keys().hasAll(['ownerId', 'ventureCode', 'name', 'location', 'district', 'reraNumber', 'totalAcres', 'pricePerSqYd', 'defaultRateColumn', 'status', 'createdAt', 'updatedAt']) &&
           incoming().keys().hasOnly(['ownerId', 'ventureCode', 'name', 'location', 'district', 'reraNumber', 'totalAcres', 'pricePerSqYd', 'defaultRateColumn', 'status', 'createdAt', 'updatedAt']) &&
           isValidVenture(incoming()) &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
-        allow update: if isVerified() && isValidId(workspaceId) && isValidId(ventureId) && isValidVenture(incoming()) && (
-          isAdmin() || (
-            existing().ownerId == request.auth.uid &&
-            incoming().ownerId == existing().ownerId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'district', 'reraNumber', 'totalAcres', 'pricePerSqYd', 'defaultRateColumn', 'status', 'updatedAt']) &&
-            isWorkspaceOwner(workspaceId)
-          )
-        );
-        allow delete: if isValidId(workspaceId) && isValidId(ventureId) && isAdmin();
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(ventureId) &&
+          isWsChairman(workspaceId) &&
+          isValidVenture(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if false;
       }
 
-      // --- Leads Subcollection ---
+      // -----------------------------------------------------------------------
+      // CRM LEADS SUBCOLLECTION (Strict Hierarchy; No Stale Agent Access)
+      // -----------------------------------------------------------------------
       match /leads/{leadId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(leadId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(leadId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, false);
         allow create: if isVerified() && isValidId(workspaceId) && isValidId(leadId) &&
           incoming().ownerId == request.auth.uid &&
-          incoming().keys().hasAll(['ownerId', 'leadId', 'customerName', 'mobile', 'ventureId', 'budget', 'source', 'status', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'leadId', 'customerName', 'mobile', 'email', 'ventureId', 'plotNumber', 'budget', 'source', 'status', 'notes', 'createdAt', 'updatedAt']) &&
-          isValidLead(incoming()) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
-        allow update: if isVerified() && isValidId(workspaceId) && isValidId(leadId) && isValidLead(incoming()) && (
-          isAdmin() || (
-            existing().ownerId == request.auth.uid &&
-            incoming().ownerId == existing().ownerId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']) &&
-            isWorkspaceOwner(workspaceId)
-          )
-        );
-        allow delete: if isValidId(workspaceId) && isValidId(leadId) && isAdmin();
+          incoming().keys().hasAll(['ownerId', 'leadId', 'customerName', 'mobile', 'ventureId', 'budget', 'source', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'leadId', 'customerName', 'mobile', 'email', 'ventureId', 'plotNumber',
+            'budget', 'source', 'status', 'notes', 'assignedAgentUid', 'managerUid',
+            'seniorManagementUid', 'teamId', 'orgUnitId', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidLead(incoming()) &&
+          canCreateOrgScopedRecord(workspaceId, incoming(), false);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(leadId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']) &&
+          isValidLead(incoming()) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, false);
+        allow delete: if false;
       }
 
-      // --- Bookings Subcollection ---
+      // -----------------------------------------------------------------------
+      // CRM CUSTOMERS SUBCOLLECTION (Strict Hierarchy + Customer Own Record Only)
+      // -----------------------------------------------------------------------
+      match /customers/{customerId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(customerId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(customerId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          incoming().keys().hasAll(['ownerId', 'customerId', 'fullName', 'mobile', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'customerId', 'fullName', 'mobile', 'email', 'customerUid',
+            'assignedAgentUid', 'managerUid', 'seniorManagementUid', 'teamId', 'orgUnitId',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidCustomer(incoming()) &&
+          canCreateOrgScopedRecord(workspaceId, incoming(), false);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(customerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobile', 'email', 'updatedAt']) &&
+          isValidCustomer(incoming()) &&
+          canReadManagementScope(workspaceId, existing(), true, false);
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // BOOKINGS SUBCOLLECTION (Browser: PENDING_APPROVAL & collectedAmount == 0 Only)
+      // -----------------------------------------------------------------------
       match /bookings/{bookingId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(bookingId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(bookingId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
         allow create: if isVerified() && isValidId(workspaceId) && isValidId(bookingId) &&
           incoming().ownerId == request.auth.uid &&
-          incoming().keys().hasAll(['ownerId', 'bookingId', 'ventureId', 'plotNumber', 'customerName', 'agentMemberId', 'areaSqYd', 'rateColumn', 'agreementAmount', 'collectedAmount', 'status', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'bookingId', 'ventureId', 'plotNumber', 'customerName', 'agentMemberId', 'areaSqYd', 'rateColumn', 'agreementAmount', 'collectedAmount', 'status', 'createdAt', 'updatedAt']) &&
-          isValidBooking(incoming()) &&
+          incoming().status == 'PENDING_APPROVAL' &&
+          incoming().collectedAmount == 0 &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
-        allow update: if isVerified() && isValidId(workspaceId) && isValidId(bookingId) && isValidBooking(incoming()) && (
-          isAdmin() || (
-            existing().ownerId == request.auth.uid &&
-            existing().status != 'CANCELLED' &&
-            incoming().ownerId == existing().ownerId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['collectedAmount', 'status', 'updatedAt']) &&
-            isWorkspaceOwner(workspaceId)
-          )
-        );
-        allow delete: if isValidId(workspaceId) && isValidId(bookingId) && isAdmin();
+          incoming().keys().hasAll(['ownerId', 'bookingId', 'ventureId', 'plotNumber', 'customerName', 'agentMemberId', 'areaSqYd', 'rateColumn', 'agreementAmount', 'collectedAmount', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'bookingId', 'ventureId', 'plotNumber', 'customerName', 'agentMemberId',
+            'areaSqYd', 'rateColumn', 'agreementAmount', 'collectedAmount', 'status',
+            'customerUid', 'assignedAgentUid', 'managerUid', 'seniorManagementUid',
+            'teamId', 'orgUnitId', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidBooking(incoming()) &&
+          canCreateOrgScopedRecord(workspaceId, incoming(), false);
+        allow update: if false;
+        allow delete: if false;
       }
 
-      // --- Payments Subcollection (Terminal State Lock on VERIFIED/REJECTED) ---
+      // -----------------------------------------------------------------------
+      // PAYMENTS SUBCOLLECTION
+      // - Browser: PENDING Claims Only linked to an existing authorized booking (MED-01)
+      // - Verification / rejection strictly BACKEND-ONLY
+      // -----------------------------------------------------------------------
       match /payments/{paymentId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(paymentId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(paymentId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), true, false);
         allow create: if isVerified() && isValidId(workspaceId) && isValidId(paymentId) &&
           incoming().ownerId == request.auth.uid &&
+          incoming().status == 'PENDING' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
           incoming().keys().hasAll(['ownerId', 'paymentId', 'bookingId', 'customerName', 'amount', 'method', 'reference', 'status', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'paymentId', 'bookingId', 'customerName', 'amount', 'method', 'reference', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'paymentId', 'bookingId', 'customerName', 'amount', 'method',
+            'reference', 'status', 'customerUid', 'assignedAgentUid', 'managerUid',
+            'seniorManagementUid', 'teamId', 'orgUnitId', 'createdAt', 'updatedAt'
+          ]) &&
           isValidPayment(incoming()) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
-        allow update: if isVerified() && isValidId(workspaceId) && isValidId(paymentId) && isValidPayment(incoming()) && (
-          isAdmin() || (
-            existing().ownerId == request.auth.uid &&
-            existing().status == 'PENDING' &&
-            incoming().ownerId == existing().ownerId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-            isWorkspaceOwner(workspaceId)
-          )
-        );
-        allow delete: if isValidId(workspaceId) && isValidId(paymentId) && isAdmin();
+          canCreateLinkedPayment(workspaceId, incoming());
+        allow update: if false;
+        allow delete: if false;
       }
 
-      // --- Differential Commissions Subcollection (CC Strictly Excluded) ---
+      // -----------------------------------------------------------------------
+      // DIFFERENTIAL COMMISSIONS, LEDGERS, WALLETS, PAYOUTS & SETTLEMENTS
+      // - Strictly BACKEND-ONLY writes; Customers strictly DENIED
+      // -----------------------------------------------------------------------
       match /commissions/{commissionId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(commissionId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-        allow create: if isVerified() && isValidId(workspaceId) && isValidId(commissionId) &&
-          incoming().ownerId == request.auth.uid &&
-          incoming().keys().hasAll(['ownerId', 'commissionId', 'bookingId', 'paymentId', 'recipientMemberId', 'recipientName', 'rank', 'differentialPercent', 'commissionAmount', 'status', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'commissionId', 'bookingId', 'paymentId', 'recipientMemberId', 'recipientName', 'rank', 'differentialPercent', 'commissionAmount', 'status', 'createdAt', 'updatedAt']) &&
-          isValidCommission(incoming()) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
-        allow update: if isVerified() && isValidId(workspaceId) && isValidId(commissionId) && isValidCommission(incoming()) && (
-          isAdmin() || (
-            existing().ownerId == request.auth.uid &&
-            existing().status == 'PENDING' &&
-            incoming().ownerId == existing().ownerId &&
-            incoming().createdAt == existing().createdAt &&
-            incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-            isWorkspaceOwner(workspaceId)
-          )
-        );
-        allow delete: if isValidId(workspaceId) && isValidId(commissionId) && isAdmin();
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(commissionId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow create, update, delete: if false;
       }
 
-      // --- Append-Only Audit Logs ---
+      match /commissionLedger/{entryId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(entryId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow create, update, delete: if false;
+      }
+
+      match /walletTransactions/{txId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(txId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow create, update, delete: if false;
+      }
+
+      match /payouts/{payoutId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(payoutId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadOrgScopedRecord(workspaceId, existing(), false, true);
+        allow create, update, delete: if false;
+      }
+
+      match /settlements/{settlementId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(settlementId) &&
+          canReadManagementScope(workspaceId, existing(), true, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadManagementScope(workspaceId, existing(), true, false);
+        allow create, update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // IMMUTABLE FINANCIAL & SECURITY AUDIT LOGS (100% Backend-Generated Only)
+      // -----------------------------------------------------------------------
+      match /financialAuditLogs/{logId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(logId) &&
+          canReadManagementScope(workspaceId, existing(), false, false);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadManagementScope(workspaceId, existing(), false, false);
+        allow create, update, delete: if false;
+      }
+
+      match /securityAuditLogs/{logId} {
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(logId) && isWsChairman(workspaceId);
+        allow list: if isVerified() && isValidId(workspaceId) && isWsChairman(workspaceId);
+        allow create, update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // APPEND-ONLY OPERATIONAL AUDIT LOGS (HIGH-03: Strict Action Allowlist)
+      // -----------------------------------------------------------------------
       match /auditLogs/{auditId} {
-        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(auditId) && (existing().ownerId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow get: if isVerified() && isValidId(workspaceId) && isValidId(auditId) &&
+          canReadManagementScope(workspaceId, existing(), true, true);
+        allow list: if isVerified() && isValidId(workspaceId) &&
+          canReadManagementScope(workspaceId, existing(), true, true);
         allow create: if isVerified() && isValidId(workspaceId) && isValidId(auditId) &&
-          incoming().ownerId == request.auth.uid &&
-          incoming().keys().hasAll(['ownerId', 'action', 'entityRef', 'details', 'actorName', 'createdAt']) &&
-          incoming().keys().hasOnly(['ownerId', 'action', 'entityRef', 'details', 'actorName', 'createdAt']) &&
-          isValidAuditLog(incoming()) &&
           incoming().createdAt == request.time &&
-          (isWorkspaceOwner(workspaceId) || isAdmin());
+          incoming().keys().hasAll(['ownerId', 'actorUid', 'source', 'action', 'entityRef', 'details', 'actorName', 'createdAt']) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'actorUid', 'source', 'action', 'entityRef', 'details', 'actorName',
+            'teamId', 'orgUnitId', 'managerUid', 'seniorManagementUid', 'createdAt'
+          ]) &&
+          isValidClientAuditLog(incoming()) &&
+          isOrgStaffOrPersonalOwner(workspaceId);
         allow update: if false;
         allow delete: if false;
       }

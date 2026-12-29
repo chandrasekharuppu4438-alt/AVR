@@ -1,6 +1,6 @@
 # AJA Real Estate — API & Service Documentation
 
-> **Architecture Note**: This repository currently runs as a **React + Vite client** integrated directly with **Firebase Authentication (Google)** and **Firebase Firestore** (rules deployed to `protean-cairn-24flp`). No separate Express/MongoDB backend server is running yet; introducing a duplicate backend or database is deferred pending **DEC-04**.
+> **Architecture Note**: This repository runs as a **React + Vite client** integrated with **Firebase Authentication (Email/Password & Google)** and **Cloud Firestore `(default)`** on Firebase project `ajarealventures` (Spark Plan). Privileged financial ledger writes require a trusted backend server using Firebase Admin SDK.
 
 ## Active Client-Side Cloud Sync API (`src/lib/firestoreSync.ts`)
 

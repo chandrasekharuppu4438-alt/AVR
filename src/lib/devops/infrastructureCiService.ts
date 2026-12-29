@@ -43,8 +43,8 @@ export const ENVIRONMENT_BOUNDARIES: EnvironmentBoundarySpec[] = [
   },
   {
     env: 'DEVELOPMENT',
-    purpose: 'Shared AI Studio preview & integration validation with non-production Firebase workspace.',
-    firebaseProjectBoundary: 'AI Studio provisioned Firebase project (protean-cairn-24flp)',
+    purpose: 'Shared development & integration validation with non-production Firebase workspace.',
+    firebaseProjectBoundary: 'Firebase Spark project (ajarealventures · default Firestore DB)',
     allowedBranches: ['dev', 'develop', 'main'],
     productionDataAllowed: false,
     manualApprovalRequired: false,
@@ -137,10 +137,12 @@ export function buildEnvironmentHealthReport(params: {
         VITE_FIREBASE_API_KEY: params.firebaseConfig.apiKey,
         VITE_FIREBASE_AUTH_DOMAIN: params.firebaseConfig.authDomain,
         VITE_FIREBASE_PROJECT_ID: params.firebaseConfig.projectId,
-        VITE_FIREBASE_STORAGE_BUCKET: params.firebaseConfig.storageBucket,
+        VITE_FIREBASE_DATABASE_URL: params.firebaseConfig.databaseURL,
+        VITE_FIREBASE_STORAGE_BUCKET: undefined,
         VITE_FIREBASE_MESSAGING_SENDER_ID: params.firebaseConfig.messagingSenderId,
         VITE_FIREBASE_APP_ID: params.firebaseConfig.appId,
-        VITE_FIREBASE_DATABASE_ID: params.firebaseConfig.firestoreDatabaseId,
+        VITE_FIREBASE_MEASUREMENT_ID: params.firebaseConfig.measurementId,
+        VITE_FIREBASE_DATABASE_ID: params.firebaseConfig.firestoreDatabaseId || '(default)',
         APP_URL: params.appUrl,
       },
       mode
@@ -160,8 +162,8 @@ export function buildEnvironmentHealthReport(params: {
     activeEnvironment: params.activeEnvironment,
     appVersion: APP_RELEASE_METADATA.appVersion,
     releaseRef: APP_RELEASE_METADATA.releaseRef,
-    firebaseProjectId: params.firebaseConfig.projectId ?? 'UNCONFIGURED',
-    firestoreDatabaseId: params.firebaseConfig.firestoreDatabaseId ?? 'UNCONFIGURED',
+    firebaseProjectId: params.firebaseConfig.projectId || 'UNCONFIGURED',
+    firestoreDatabaseId: params.firebaseConfig.firestoreDatabaseId || '(default)',
     configValidForActiveEnv:
       firebaseStatus.valid &&
       (params.activeEnvironment === 'PRODUCTION' ? envReport.readyForProduction : envReport.readyForPreview) &&
@@ -414,8 +416,8 @@ export function buildFirebaseOpsStatuses(params: {
         : 'CONFIGURED',
       detail: params.firebaseStatus.valid
         ? params.authUserSignedIn
-          ? 'Named Firestore Enterprise database configured and ready for authenticated workspace sync.'
-          : 'Named Firestore Enterprise database configured; sign in with Google to run live authenticated connectivity probes.'
+          ? 'Cloud Firestore (default) database configured and ready for authenticated workspace sync.'
+          : 'Cloud Firestore (default) database configured; sign in to run live authenticated connectivity probes.'
         : params.firebaseStatus.errors.join(' '),
       observedErrors: params.firestoreErrorCount,
     },
@@ -429,16 +431,15 @@ export function buildFirebaseOpsStatuses(params: {
         ? 'VERIFIED_CONNECTED'
         : 'CONFIGURED',
       detail: params.authUserSignedIn
-        ? 'Google Auth session active; tokens and secrets never logged.'
-        : 'Google Auth provider configured; awaiting executive sign-in.',
+        ? 'Firebase Authentication session active (Email/Password & Google supported); tokens and secrets never logged.'
+        : 'Firebase Authentication (Email/Password & Google) configured; awaiting user sign-in.',
       observedErrors: params.authErrorCount,
     },
     {
       service: 'FIREBASE_STORAGE',
-      status: params.storageBucketConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED',
-      detail: params.storageBucketConfigured
-        ? 'Storage bucket referenced in config; live upload/download buckets require explicit Cloud Storage rules activation.'
-        : 'Firebase Storage bucket not configured.',
+      status: 'NOT_CONFIGURED',
+      detail:
+        'Disabled on Firebase Spark plan. Binary file uploads (KYC, agreements, site photos) are not active; metadata-only tracking is preserved until an approved private storage alternative is enabled.',
       observedErrors: 0,
     },
     {

@@ -4,7 +4,7 @@
 
 Chapter 9 implements the governed Agent Network, Organizational Hierarchy, Sponsor Reassignment, and Cadre Promotion Management system inside the existing Firebase-first **AJA Real Estate** platform.
 
-- **Single Authoritative Cloud Database**: Firebase Firestore (`ai-studio-ajarealestate-c985159f-cf25-4c3f-8ac0-b0099a3d8111`). No MongoDB, PostgreSQL, or duplicate databases are introduced.
+- **Single Authoritative Cloud Database**: Firebase Firestore (`(default)`). No MongoDB, PostgreSQL, or duplicate databases are introduced.
 - **State Integration**: `HierarchyProvider` (`src/context/HierarchyContext.tsx`) wraps the application inside `FinancialProvider`, reading authoritative member, booking, payment, commission, sales target, and reward records from `AjaStoreContext` alongside ledger-derived wallet balances from `FinancialContext`.
 
 ## 2. Workspace-Scoped Firestore Collection Plan

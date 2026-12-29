@@ -60,7 +60,7 @@ export function getCloudStorageAdapterStatus(): ExternalProviderAdapterStatus {
     status: 'PROVIDER_NOT_CONFIGURED',
     configured: false,
     message:
-      'Private Firebase Cloud Storage bucket is prepared for workspace-scoped private object paths; document metadata and private storage path references are tracked in workspace state without storing raw public binaries in Firestore.',
+      'Firebase Storage is disabled on the Firebase Spark plan. Binary file uploads (PDFs, KYC documents, signed agreements) are unavailable; this screen records metadata and logical private path references only — no file is uploaded to cloud storage.',
     checkedAt: new Date().toISOString(),
   };
 }

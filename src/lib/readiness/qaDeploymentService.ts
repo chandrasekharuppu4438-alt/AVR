@@ -285,7 +285,7 @@ export function evaluateGoLiveReadiness(params: {
     status: params.firebaseStatus.valid ? 'READY' : 'BLOCKED',
     owner: 'Cloud Architect',
     detail: params.firebaseStatus.valid
-      ? 'firebase-applet-config.json populated with non-placeholder project & database IDs.'
+      ? 'Environment-driven Firebase Web App config populated for project ajarealventures ((default) Firestore database; Storage disabled on Spark).'
       : params.firebaseStatus.errors.join(' '),
   });
 

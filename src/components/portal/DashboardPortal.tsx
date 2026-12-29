@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -10,11 +10,13 @@ import {
   ClipboardList,
   Cloud,
   Compass,
+  Eye,
   FileCheck2,
   GitBranch,
   HardHat,
   LayoutDashboard,
   Layers,
+  Lock,
   LogIn,
   Menu,
   Moon,
@@ -60,6 +62,7 @@ import { EmiCalculator } from '../shared/EmiCalculator';
 import { Masterplan3D } from '../three/Masterplan3D';
 import { PlotBookingModal } from '../shared/PlotBookingModal';
 import { BrandWordmark } from '../shared/BrandWordmark';
+import { AuthModal } from './AuthModal';
 import { Breadcrumbs, IconButton } from '../ui';
 import {
   getAuthorizedNavForRole,
@@ -113,13 +116,30 @@ const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
 
 export function DashboardPortal({ initialTab = 'overview', onExitToPublic }: DashboardPortalProps) {
   const { activeRole, setActiveRole, ventures, plots, notifications, createVenture } = useAjaStore();
-  const { user, signInWithGoogle } = useFirebaseAuth();
+  const {
+    user,
+    trustedRole,
+    effectiveRole,
+    canPreviewSubordinateRoles,
+    isReadOnlyPreview,
+    previewRole,
+    setChairmanPreviewRole,
+  } = useFirebaseAuth();
   const { theme, toggleTheme } = useTheme();
   const [tab, setTab] = useState<PortalTab>(initialTab);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const authorizedNav = useMemo(() => getAuthorizedNavForRole(activeRole), [activeRole]);
+  const displayedRole: UserRole = user ? effectiveRole : activeRole;
+
+  useEffect(() => {
+    if (!isTabAllowedForRole(tab, displayedRole)) {
+      setTab('overview');
+    }
+  }, [tab, displayedRole]);
+
+  const authorizedNav = useMemo(() => getAuthorizedNavForRole(displayedRole), [displayedRole]);
   const groupedNav = useMemo(() => {
     const groups: ('Core' | 'Operations' | 'Finance & Network' | 'Governance & Specs')[] = [
       'Core',
@@ -374,9 +394,9 @@ export function DashboardPortal({ initialTab = 'overview', onExitToPublic }: Das
             {user ? (
               <button
                 type="button"
-                onClick={() => setTab(isTabAllowedForRole('settings', activeRole) ? 'settings' : 'overview')}
+                onClick={() => setTab(isTabAllowedForRole('settings', displayedRole) ? 'settings' : 'overview')}
                 className="hidden items-center gap-1.5 rounded-md border border-[#1E7E5A]/50 bg-[var(--aja-surface)] px-3 py-1.5 text-xs font-medium text-[var(--aja-success)] hover:border-[var(--aja-accent)] sm:inline-flex whitespace-nowrap"
-                title="Open Cloud Sync Settings"
+                title="Open Cloud Sync & Authentication Settings"
               >
                 <Cloud className="h-3.5 w-3.5" />
                 Cloud Connected
@@ -384,7 +404,7 @@ export function DashboardPortal({ initialTab = 'overview', onExitToPublic }: Das
             ) : (
               <button
                 type="button"
-                onClick={signInWithGoogle}
+                onClick={() => setAuthModalOpen(true)}
                 className="hidden items-center gap-1.5 rounded-md border border-[var(--aja-accent)]/50 bg-[var(--aja-surface)] px-3 py-1.5 text-xs font-medium text-[var(--aja-accent)] hover:bg-[var(--aja-accent)] hover:text-[var(--aja-accent-fg)] sm:inline-flex whitespace-nowrap"
               >
                 <LogIn className="h-3.5 w-3.5" />
@@ -404,29 +424,91 @@ export function DashboardPortal({ initialTab = 'overview', onExitToPublic }: Das
                 </span>
               )}
             </button>
-            <label htmlFor="role-switcher" className="hidden text-xs text-[var(--aja-text-muted)] md:inline">
-              Role:
-            </label>
-            <select
-              id="role-switcher"
-              value={activeRole}
-              onChange={(e) => {
-                const nextRole = e.target.value as UserRole;
-                setActiveRole(nextRole);
-                if (!isTabAllowedForRole(tab, nextRole)) {
-                  setTab('overview');
-                }
-              }}
-              className="rounded-md border border-[var(--aja-border-strong)] bg-[var(--aja-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--aja-text)] focus:border-[var(--aja-accent)] focus:outline-none"
-            >
-              {ROLE_OPTIONS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+            {user ? (
+              canPreviewSubordinateRoles ? (
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="chairman-preview-switcher" className="hidden text-xs text-[#C9A45C] md:inline">
+                    Preview:
+                  </label>
+                  <select
+                    id="chairman-preview-switcher"
+                    value={previewRole ?? 'CHAIRMAN'}
+                    onChange={(e) => {
+                      const next = e.target.value as UserRole;
+                      setChairmanPreviewRole(next === 'CHAIRMAN' ? null : next);
+                      if (!isTabAllowedForRole(tab, next)) {
+                        setTab('overview');
+                      }
+                    }}
+                    className="rounded-md border border-[#C9A45C]/50 bg-[var(--aja-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--aja-text)] focus:border-[var(--aja-accent)] focus:outline-none"
+                  >
+                    <option value="CHAIRMAN">Chairman (Verified)</option>
+                    <option value="SENIOR_MANAGEMENT">Read-Only: Senior Mgmt</option>
+                    <option value="MANAGER">Read-Only: Manager</option>
+                    <option value="AGENT">Read-Only: Agent</option>
+                    <option value="CUSTOMER">Read-Only: Customer</option>
+                  </select>
+                </div>
+              ) : (
+                <span
+                  title="Role enforced by trusted Firestore authorization; cannot be changed in browser"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--aja-border-strong)] bg-[var(--aja-surface)] px-2.5 py-1.5 font-mono text-xs font-medium text-[var(--aja-text)]"
+                >
+                  <Lock className="h-3 w-3 text-[#C9A45C]" />
+                  {trustedRole ?? 'CUSTOMER'}
+                </span>
+              )
+            ) : (
+              <>
+                <span className="hidden rounded border border-[#C9A45C]/35 bg-[#C9A45C]/10 px-2 py-0.5 font-mono text-[10px] text-[#C9A45C] xl:inline">
+                  DEMO
+                </span>
+                <label htmlFor="role-switcher" className="hidden text-xs text-[var(--aja-text-muted)] md:inline">
+                  Role:
+                </label>
+                <select
+                  id="role-switcher"
+                  value={activeRole}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as UserRole;
+                    setActiveRole(nextRole);
+                    if (!isTabAllowedForRole(tab, nextRole)) {
+                      setTab('overview');
+                    }
+                  }}
+                  className="rounded-md border border-[var(--aja-border-strong)] bg-[var(--aja-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--aja-text)] focus:border-[var(--aja-accent)] focus:outline-none"
+                >
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
         </header>
+
+        {isReadOnlyPreview && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C9A45C]/40 bg-[#C9A45C]/12 px-4 py-2 text-xs text-[#F4F1EA] lg:px-8"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Eye className="h-3.5 w-3.5 text-[#C9A45C]" />
+              <strong>Chairman Read-Only Subordinate Preview:</strong> Viewing dashboard as{' '}
+              <span className="font-mono text-[#C9A45C]">{previewRole}</span>. Cloud writes are paused
+              and no database privileges are modified.
+            </span>
+            <button
+              type="button"
+              onClick={() => setChairmanPreviewRole(null)}
+              className="rounded border border-[#C9A45C] px-2.5 py-0.5 text-[11px] font-medium text-[#C9A45C] hover:bg-[#C9A45C] hover:text-[#090B0E]"
+            >
+              Return to Chairman View
+            </button>
+          </div>
+        )}
 
         <main id="portal-main" className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-6 lg:px-8">
           {tab === 'overview' && <OverviewTab onNavigate={setTab} />}
@@ -703,6 +785,8 @@ export function DashboardPortal({ initialTab = 'overview', onExitToPublic }: Das
           onClose={() => setBookingModal(null)}
         />
       )}
+
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }
