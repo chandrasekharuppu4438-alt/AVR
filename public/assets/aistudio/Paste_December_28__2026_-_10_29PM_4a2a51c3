@@ -1,0 +1,4000 @@
+AP AREA VENTURES
+Complete Software Requirements Specification (SRS), Database Architecture & Development Blueprint
+Confirmed Project Requirements
+ 30 Chapters
+ Full-Stack Development
+
+AP AREA VENTURES
+Real Estate Business & Commission Management Platform
+Project type: Full-stack web application
+
+Business model: Real Estate + Agent Network + Performance-Based Commission
+
+Platform: Public Website + Admin Dashboard + Member Dashboard
+
+Architecture: Centralized backend with role-based access
+
+Development approach: 6 phases / 30 chapters
+
+Primary objective
+
+Build a complete digital platform to manage real estate ventures, properties, agents, sales, commission calculations, performance slabs, management hierarchy, customer enquiries and business analytics.
+1. Confirmed business requirements
+The system will follow these four confirmed decisions.
+Requirement	Confirmed configuration
+Business model	Real estate + agent network + commission
+Hierarchy	Chairman → Senior Management → Managers → Agents
+Commission	Percentage-based sales and performance slabs
+Platform	Website + Admin + Member dashboards
+1.1 Business organizational structure
+CHAIRMAN
+Business owner / highest authority
+SENIOR MANAGEMENT
+Business operations and supervision
+MANAGERS
+Team and sales management
+AGENTS
+Customer acquisition and property sales
+Hierarchy permissions
+Role	Main permissions
+Chairman	Full system access, business configuration, approvals and financial overview
+Senior Management	Supervise managers, review sales, monitor performance
+Managers	Manage assigned agents, leads, bookings and team performance
+Agents	Manage personal leads, customers, bookings and earnings
+Customers	Public website access and enquiry submission
+Important: A user must not be able to access another manager's or agent's confidential records unless explicitly authorized.
+1.2 Three major application interfaces
+A. Public Website
+- Home page
+- About AP Area Ventures
+- Our ventures
+- Property listings
+- Property details
+- Contact and enquiry forms
+- Agent registration
+B. Admin Dashboard
+- Business overview
+- User and hierarchy management
+- Venture and inventory management
+- Booking and sales
+- Commission and finance
+- Performance analytics
+- Reports and system settings
+C. Member Dashboard
+- Personal profile
+- Assigned customers and leads
+- Sales and bookings
+- Commission earnings
+- Performance slabs
+- Team information (according to role)
+- Payout history
+2. Complete functional software requirements
+The system should be divided into 12 major software modules.
+No.	Module	Main responsibility
+1	Authentication	Login, registration, OTP, password reset
+2	User Management	Member profiles, roles and permissions
+3	Hierarchy Management	Chairman, senior management, managers and agents
+4	Venture Management	Register and manage real estate projects
+5	Property Management	Plots, units, pricing and availability
+6	CRM	Leads, customers and follow-ups
+7	Booking Management	Reservations, sales and agreements
+8	Payment Management	Customer collections and payment records
+9	Commission Engine	Sales-based percentage and performance slabs
+10	Wallet & Payout	Earnings, withdrawals and settlements
+11	Analytics	Business, team and financial performance
+12	Notifications & Reports	Alerts, statements and downloadable reports
+2.1 Detailed functional requirements
+Module 1 – Authentication and security
+- Unique member ID generation.
+- Mobile number and email registration.
+- Secure login and logout.
+- Password hashing.
+- OTP verification.
+- Forgot password.
+- Session management.
+- Account activation and suspension.
+- Role-based access control.
+Module 2 – User and member management
+Each registered member must have:
+- Member ID.
+- Full name.
+- Mobile number.
+- Email address.
+- Profile photograph.
+- Address.
+- Joining date.
+- Assigned role.
+- Reporting manager.
+- KYC verification status.
+- Account status.
+Module 3 – Hierarchy management
+- Create management members.
+- Assign reporting managers.
+- Add agents under managers.
+- View team members.
+- Transfer agents between managers with authorization.
+- Track team growth.
+- Maintain hierarchy history.
+- Display organizational tree.
+Module 4 – Venture management
+Each venture must contain:
+- Venture ID.
+- Venture name.
+- Location.
+- Developer information.
+- Project description.
+- Total land area.
+- Number of plots/units.
+- Venture photographs.
+- Legal documents.
+- Approval status.
+- Launch date.
+- Venture status.
+Module 5 – Property inventory
+Property inventory statuses:
+Available
+Reserved
+Sold
+Blocked
+Every property should have a unique plot/unit number, venture reference, dimensions, price, location and availability status.
+Module 6 – Customer relationship management
+- New lead creation.
+- Assign leads to agents.
+- Lead source tracking.
+- Customer requirements.
+- Follow-up dates.
+- Call and meeting history.
+- Site visit management.
+- Lead conversion tracking.
+- Lost-lead reasons.
+Module 7 – Booking and sales
+- Create customer booking.
+- Select venture and property.
+- Generate booking number.
+- Record booking amount.
+- Record agreement details.
+- Track sales status.
+- Handle cancellation requests.
+- Maintain sales history.
+Module 8 – Payment management
+- Record customer payments.
+- Cash/bank/UPI payment references.
+- Installment management.
+- Outstanding balance.
+- Payment receipt generation.
+- Refund tracking.
+- Payment verification and reconciliation.
+Module 9 – Commission management
+- Configure commission percentage.
+- Configure performance slabs.
+- Track individual sales.
+- Calculate eligible commission.
+- Track pending commission.
+- Approve commission.
+- Maintain calculation history.
+- Reverse or adjust commission for cancellations.
+Module 10 – Wallet and payout
+- Member earnings.
+- Pending earnings.
+- Approved earnings.
+- Withdrawable balance.
+- Payout request.
+- Bank transfer records.
+- Payout approval.
+- Payment statements.
+Module 11 – Analytics
+- Total ventures.
+- Total properties.
+- Total available plots.
+- Total bookings.
+- Total sales.
+- Total collected revenue.
+- Commission liability.
+- Top-performing agents.
+- Manager performance.
+- Monthly and annual comparisons.
+Module 12 – Notifications and reports
+- Booking alerts.
+- Payment alerts.
+- Commission approval alerts.
+- Payout alerts.
+- Promotion alerts.
+- Account status alerts.
+- PDF and Excel reports.
+- Audit and activity reports.
+3. Commission calculation engine – Core business logic
+This is one of the most important modules in AP Area Ventures.
+
+The system should not hardcode commission percentages. The Chairman or authorized administrator must be able to configure the rules from the admin dashboard.
+3.1 Commission calculation model
+Recommended initial calculation:
+\[
+\text{Commission} =
+\frac{\text{Eligible Sales Amount}\times\text{Slab Rate}}{100}
+\]
+Example:
+
+Assume an agent achieves ₹20,00,000 in eligible sales and qualifies for a 3% commission rate.
+\[
+20,00,000 \times \frac{3}{100}
+= ₹60,000
+\]
+Interactive Commission Calculator
+Illustrative values only; these are not confirmed AP Area Ventures rates.
+Eligible sales amount (₹)
+Commission percentage3%
+Estimated commission
+₹60,000
+Before applicable deductions, tax withholding or adjustments.
+3.2 Performance slab configuration
+Create a configurable table in the admin panel.
+Performance achievement	Example rate
+Below 50%	0.5%
+50%–59%	1%
+60%–69%	1.5%
+70%–79%	2%
+80%–89%	2.5%
+90%–99%	3%
+100% and above	4%
+Provisional commission configuration
+The percentages above are sample development values, not extracted or confirmed business rates.
+
+Important calculation rules:
+1. Define whether achievement means sales volume, number of bookings, or target completion percentage.
+2. Define whether the slab is calculated monthly, quarterly or annually.
+3. Define whether the percentage applies to all eligible sales or only sales within the relevant slab.
+4. Define whether the basis is booking value, agreement value or actual collected customer payments.
+5. Avoid paying commission on unverified or reversed transactions.
+My recommended accounting approach is to calculate commission on verified collections, while separately showing booking-based projected commission.
+3.3 Commission lifecycle
+01
+Sale Recorded
+
+Agent creates or receives a valid sale record.
+02
+Payment Verified
+
+Customer payment is confirmed.
+03
+Performance Evaluated
+
+System checks the applicable performance slab.
+04
+Commission Calculated
+
+Commission engine calculates the amount.
+05
+Management Approval
+
+Authorized user reviews and approves.
+06
+Wallet Credit
+
+Approved amount is added to the member ledger.
+07
+Payout
+
+Approved withdrawal is transferred and reconciled.
+Financial integrity requirement: Commission entries must be immutable ledger transactions. Corrections should use adjustment or reversal entries rather than silently modifying historical records.
+4. Database architecture – MongoDB
+I recommend MongoDB Atlas with Mongoose because the application contains interconnected users, properties, bookings, payments, hierarchy and financial transactions.
+4.1 Database name
+ap_area_ventures
+4.2 Complete collection structure
+The database should initially contain the following 22 collections.
+No.	Collection	Purpose
+1	users	Authentication and account details
+2	roles	Role definitions
+3	permissions	Access permissions
+4	hierarchy	Reporting relationships
+5	hierarchyHistory	Transfers and hierarchy changes
+6	ventures	Real estate projects
+7	properties	Plot and unit inventory
+8	propertyDocuments	Legal and property files
+9	leads	Customer enquiries
+10	customers	Customer records
+11	followUps	Follow-up activities
+12	bookings	Property reservations
+13	sales	Confirmed sales records
+14	payments	Customer payments
+15	commissionRules	Commission configuration
+16	performanceSlabs	Performance thresholds
+17	commissions	Commission calculations
+18	wallets	Member wallet summaries
+19	walletTransactions	Immutable financial ledger
+20	payouts	Withdrawal and settlement records
+21	notifications	User notifications
+22	auditLogs	System activity and changes
+4.3 Database relationship architecture
+Entity Relationship Overview
+USERS
+Roles, profiles and reporting relationships
+HIERARCHY
+Manager → Agent
+LEADS / CRM
+Customer acquisition
+VENTURES
+Projects and developments
+PROPERTIES
+Plots, units and availability
+BOOKINGS → SALES → PAYMENTS
+COMMISSIONS
+WALLETS
+PAYOUTS AND FINANCIAL REPORTS
+4.4 Detailed MongoDB schema design
+Below are the foundational document structures. All monetary fields should use integer paise or MongoDB Decimal128, not JavaScript floating-point calculations.
+A. Users collection
+{
+  _id: ObjectId,
+  memberId: "APAV000001",
+  name: "Member Name",
+  email: "member@example.com",
+  mobile: "9XXXXXXXXX",
+
+  passwordHash: "...",
+
+  role: "AGENT",
+
+  managerId: ObjectId,
+  seniorManagementId: ObjectId,
+
+  profileImage: "...",
+
+  kycStatus: "PENDING",
+  accountStatus: "ACTIVE",
+
+  joiningDate: Date,
+  createdAt: Date,
+  updatedAt: Date
+}
+B. Hierarchy collection
+{
+  _id: ObjectId,
+  userId: ObjectId,
+
+  parentUserId: ObjectId,
+  level: 4,
+
+  role: "AGENT",
+
+  assignedBy: ObjectId,
+
+  effectiveFrom: Date,
+  effectiveUntil: null,
+
+  status: "ACTIVE"
+}
+Hierarchy level:
+- Level 1 – Chairman
+- Level 2 – Senior Management
+- Level 3 – Manager
+- Level 4 – Agent
+Use a separate hierarchy history collection to preserve all reporting changes.
+C. Ventures collection
+{
+  _id: ObjectId,
+  ventureId: "APAV-V001",
+
+  name: "Green Valley Ventures",
+
+  location: {
+    address: "...",
+    city: "...",
+    district: "...",
+    state: "Andhra Pradesh",
+    coordinates: {
+      latitude: 0,
+      longitude: 0
+    }
+  },
+
+  totalArea: 100,
+  totalUnits: 200,
+
+  developer: "...",
+
+  documents: [],
+
+  status: "ACTIVE",
+
+  createdAt: Date
+}
+D. Properties collection
+{
+  _id: ObjectId,
+  propertyId: "APAV-P001",
+
+  ventureId: ObjectId,
+
+  plotNumber: "A-001",
+
+  propertyType: "PLOT",
+
+  dimensions: {
+    length: 60,
+    width: 40,
+    unit: "FEET"
+  },
+
+  area: 2400,
+
+  price: 2500000,
+
+  status: "AVAILABLE",
+
+  createdAt: Date
+}
+E. Leads and customers
+{
+  _id: ObjectId,
+
+  leadId: "LEAD0001",
+
+  customerId: ObjectId,
+
+  assignedAgentId: ObjectId,
+
+  ventureId: ObjectId,
+
+  source: "WEBSITE",
+
+  requirements: {
+    propertyType: "PLOT",
+    budget: 3000000,
+    location: "Vijayawada"
+  },
+
+  leadStatus: "NEW",
+
+  nextFollowUp: Date,
+
+  createdAt: Date
+}
+F. Bookings collection
+{
+  _id: ObjectId,
+
+  bookingId: "BOOK0001",
+
+  customerId: ObjectId,
+  propertyId: ObjectId,
+  ventureId: ObjectId,
+
+  agentId: ObjectId,
+  managerId: ObjectId,
+
+  bookingAmount: 50000,
+  agreementAmount: 2500000,
+
+  paymentStatus: "PARTIAL",
+
+  bookingStatus: "CONFIRMED",
+
+  bookedAt: Date,
+
+  createdAt: Date
+}
+G. Payments collection
+{
+  _id: ObjectId,
+
+  paymentId: "PAY0001",
+
+  bookingId: ObjectId,
+
+  customerId: ObjectId,
+
+  amount: 50000,
+
+  paymentMethod: "BANK_TRANSFER",
+
+  transactionReference: "...",
+
+  verificationStatus: "VERIFIED",
+
+  verifiedBy: ObjectId,
+
+  paidAt: Date
+}
+H. Commission rules collection
+{
+  _id: ObjectId,
+
+  ruleName: "Agent Sales Commission",
+
+  role: "AGENT",
+
+  calculationBasis: "COLLECTED_AMOUNT",
+
+  slabId: ObjectId,
+
+  effectiveFrom: Date,
+  effectiveUntil: null,
+
+  status: "ACTIVE",
+
+  approvedBy: ObjectId
+}
+I. Performance slabs collection
+{
+  _id: ObjectId,
+
+  name: "Level 1",
+
+  targetAmount: 1000000,
+
+  minimumAchievement: 50,
+  maximumAchievement: 59.99,
+
+  commissionRate: 1,
+
+  period: "MONTHLY",
+
+  calculationMethod: "MARGINAL",
+
+  status: "ACTIVE"
+}
+The MARGINAL versus RETROACTIVE calculation method should be selectable by the administrator. The difference must be defined before launch.
+J. Commissions collection
+{
+  _id: ObjectId,
+
+  commissionId: "COM0001",
+
+  userId: ObjectId,
+
+  bookingId: ObjectId,
+  paymentId: ObjectId,
+
+  eligibleAmount: 50000,
+
+  slabRate: 2,
+
+  commissionAmount: 1000,
+
+  status: "PENDING",
+
+  calculationVersion: 1,
+
+  approvedBy: null,
+
+  approvedAt: null,
+
+  createdAt: Date
+}
+K. Wallet transactions
+{
+  _id: ObjectId,
+
+  transactionId: "WT0001",
+
+  userId: ObjectId,
+
+  transactionType: "COMMISSION_CREDIT",
+
+  amount: 1000,
+
+  referenceId: ObjectId,
+
+  balanceAfter: 1000,
+
+  status: "COMPLETED",
+
+  createdAt: Date
+}
+L. Payout collection
+{
+  _id: ObjectId,
+
+  payoutId: "PO0001",
+
+  userId: ObjectId,
+
+  amount: 10000,
+
+  bankReference: "...",
+
+  payoutStatus: "REQUESTED",
+
+  approvedBy: null,
+
+  processedAt: null,
+
+  createdAt: Date
+}
+4.5 Important database indexes
+These indexes are essential for performance and data integrity.
+Collection	Index
+users	memberId unique
+users	mobile unique
+users	email unique
+hierarchy	userId + parentUserId
+ventures	ventureId unique
+properties	propertyId unique
+properties	ventureId + plotNumber unique
+leads	assignedAgentId + leadStatus
+bookings	bookingId unique
+bookings	propertyId + bookingStatus
+payments	paymentId unique
+commissions	commissionId unique
+walletTransactions	transactionId unique
+auditLogs	createdAt
+Use database transactions for multi-step financial operations. For inventory allocation, enforce a conditional status transition so two agents cannot reserve the same property simultaneously.
+5. Backend architecture and API requirements
+5.1 Recommended technology stack
+Layer	Technology
+Frontend	React.js + Vite
+Styling	Tailwind CSS
+Backend	Node.js + Express.js
+Database	MongoDB Atlas
+ODM	Mongoose
+Authentication	JWT + bcrypt
+Validation	Zod / Joi
+API documentation	Swagger / OpenAPI
+Charts	Recharts
+Maps	Leaflet / Google Maps
+Image storage	Cloudinary
+PDF generation	PDFKit
+Email	SMTP / Email provider
+Hosting	Render + Vercel
+5.2 Backend API structure
+Base URL:
+
+/api/v1
+Module	API endpoint	Method
+Authentication	/auth/register	POST
+Authentication	/auth/login	POST
+Authentication	/auth/logout	POST
+Users	/users	GET
+Users	/users/:id	GET
+Hierarchy	/hierarchy/tree	GET
+Hierarchy	/hierarchy/assign	POST
+Ventures	/ventures	GET / POST
+Properties	/properties	GET / POST
+Leads	/leads	GET / POST
+Bookings	/bookings	GET / POST
+Sales	/sales	GET / POST
+Payments	/payments	GET / POST
+Commission	/commissions/calculate	POST
+Commission	/commissions/approve	POST
+Wallet	/wallet/me	GET
+Payouts	/payouts/request	POST
+Analytics	/analytics/dashboard	GET
+Reports	/reports/sales	GET
+Additional requirements:
+- All protected APIs must require authentication.
+- Authorization must be enforced on the server.
+- Every financial endpoint must validate ownership and permissions.
+- List endpoints must support pagination, filtering and sorting.
+- API errors must use a consistent response format.
+- Financial operations must be idempotent to prevent duplicate credits.
+5.3 Recommended backend folder structure
+ap-area-ventures/
+│
+├── client/
+│   ├── public/
+│   └── src/
+│       ├── assets/
+│       ├── components/
+│       ├── layouts/
+│       ├── pages/
+│       │   ├── public/
+│       │   ├── admin/
+│       │   └── member/
+│       ├── features/
+│       ├── hooks/
+│       ├── services/
+│       ├── context/
+│       ├── routes/
+│       └── utils/
+│
+├── server/
+│   └── src/
+│       ├── config/
+│       ├── models/
+│       ├── controllers/
+│       ├── services/
+│       ├── routes/
+│       ├── middleware/
+│       ├── validators/
+│       ├── jobs/
+│       ├── utils/
+│       └── app.js
+│
+├── docs/
+│   ├── SRS.md
+│   ├── DATABASE.md
+│   ├── API_DOCUMENTATION.md
+│   ├── COMMISSION_RULES.md
+│   └── TESTING_PLAN.md
+│
+├── tests/
+├── .env.example
+├── package.json
+└── README.md
+6. Dashboard requirements and screen-by-screen design
+6.1 Chairman / Super Admin dashboard
+dribbble.com
+The Chairman dashboard must provide a complete overview of the business.
+Dashboard card	Information
+Total Members	Registered members
+Active Agents	Currently active agents
+Total Managers	Active managers
+Total Ventures	Registered ventures
+Total Properties	Total inventory
+Available Properties	Unsold available inventory
+Total Bookings	Confirmed bookings
+Total Sales	Confirmed sales value
+Total Collections	Verified customer payments
+Commission Liability	Pending and approved commission obligations
+Additional screens:
+1. Business analytics.
+2. Member hierarchy.
+3. Venture management.
+4. Inventory management.
+5. Sales reports.
+6. Commission configuration.
+7. Commission approvals.
+8. Payout approvals.
+9. Financial statements.
+10. Audit logs.
+11. System configuration.
+6.2 Senior Management dashboard
+themeforest.net
+- Total assigned managers.
+- Total assigned agents.
+- Team sales.
+- Team bookings.
+- Commission summary.
+- Monthly targets.
+- Performance ranking.
+- Manager-wise reports.
+6.3 Manager dashboard
+stellivo.com
+- Assigned agent count.
+- New leads.
+- Follow-ups due.
+- Site visits.
+- Converted leads.
+- Team sales.
+- Team performance.
+- Commission overview.
+6.4 Agent dashboard
+stellivo.com
+- My profile.
+- My leads.
+- My customers.
+- My bookings.
+- My sales.
+- My commission.
+- My performance slab.
+- My wallet.
+- My payout requests.
+- Notifications.
+6.5 Public website pages
+The public website should have the following navigation:
+AP AREA VENTURES
+Public Website
+Home
+About Us
+Our Ventures
+Properties
+Business Opportunities
+Become an Agent
+Contact Us
+Member Login
+Homepage section layout
+1. Hero banner with real estate photography.
+2. Company introduction.
+3. Featured ventures.
+4. Property listings.
+5. Why choose AP Area Ventures?
+6. Business opportunity section.
+7. Become an agent.
+8. Customer testimonials.
+9. Enquiry form.
+10. Footer with company information.
+7. Non-functional requirements
+These define how well the application must operate.
+Area	Requirement
+Performance	Target normal API response below 500 ms under expected load
+Availability	Target 99.5% monthly uptime
+Security	HTTPS, secure password hashing, access controls
+Scalability	Support growth in members, properties and transactions
+Responsiveness	Desktop, tablet and mobile
+Data integrity	No duplicate bookings or commission credits
+Backup	Automated database backups
+Auditability	Record important financial and administrative changes
+Accessibility	Keyboard-friendly and readable UI
+Maintainability	Modular code and documented APIs
+These are proposed acceptance targets, not measured performance claims.
+7.1 Security architecture
+Security controls
+- JWT access tokens with secure refresh-token handling.
+- Password hashing using bcrypt or Argon2.
+- Role-based and record-level authorization.
+- Rate limiting for login and sensitive APIs.
+- OTP verification with expiry and attempt limits.
+- Input validation and sanitization.
+- Secure file upload validation.
+- HTTPS and secure cookies.
+- Financial audit logs.
+- Database backup and recovery testing.
+Additional safeguards:
+- Agents must not modify their own commission rate.
+- Managers must not approve their own financial payouts.
+- Chairman-level configuration changes must be audited.
+- Bank details should be visible only to authorized users.
+- Commission rules must be versioned so old transactions retain their original calculation rules.
+7.2 Important compliance considerations
+Because this is an Indian real estate platform, design for:
+- Applicable RERA registration and disclosure requirements.
+- State-specific real estate regulatory requirements.
+- KYC and personal data protection.
+- Applicable GST and TDS accounting rules.
+- Valid property ownership and documentation.
+- Contractual commission and agent agreements.
+- Proper financial recordkeeping.
+The system should support verification and compliance workflows rather than automatically assume that every property or agent is legally eligible.
+8. Complete 30-chapter development mapping
+This connects the earlier project outline to actual software deliverables.
+Chapter	Development deliverable	Priority
+01	Project introduction and SRS	Critical
+02	UI/UX and design system	High
+03	Public homepage and navigation	High
+04	Property search and filters	High
+05	Property details and listings	High
+06	Authentication and registration	Critical
+07	Member profile and KYC	High
+08	RBAC and permissions	Critical
+09	Role-specific dashboards	Critical
+10	CRM and customer management	High
+11	Venture registration	Critical
+12	Inventory management	Critical
+13	Plot allocation	Critical
+14	Booking and sales	Critical
+15	Payment management	Critical
+16	Commission engine	Critical
+17	Performance slabs	Critical
+18	Commission approval workflow	Critical
+19	Wallet and payouts	High
+20	Accounting and financial reports	High
+21	Organizational hierarchy	Critical
+22	Team management	High
+23	Promotions and designation	Medium
+24	Incentives and rewards	Medium
+25	Business analytics	High
+26	Notifications	Medium
+27	Admin control panel	Critical
+28	Legal documents and verification	High
+29	Security and QA	Critical
+30	Production deployment and maintenance	Critical
+9. Step-by-step implementation plan
+Recommended execution: 16–24 weeks
+The project should be developed in six major stages.
+Development schedule
+1. Stage 1 – Foundation
+   Weeks 1–3
+   - Requirements finalization.
+   - UI/UX.
+   - Database design.
+   - Backend initialization.
+   - Authentication and permissions.
+2. Stage 2 – Public Website and CRM
+   Weeks 4–6
+   - Homepage.
+   - Properties.
+   - Venture pages.
+   - Customer enquiries.
+   - Member registration.
+   - CRM.
+3. Stage 3 – Real Estate Operations
+   Weeks 7–10
+   - Venture management.
+   - Property inventory.
+   - Plot allocation.
+   - Booking.
+   - Payment tracking.
+4. Stage 4 – Commission and Hierarchy
+   Weeks 11–14
+   - Hierarchy management.
+   - Performance slabs.
+   - Commission engine.
+   - Wallet.
+   - Payout management.
+5. Stage 5 – Dashboards and Analytics
+   Weeks 15–18
+   - Chairman dashboard.
+   - Senior Management dashboard.
+   - Manager dashboard.
+   - Agent dashboard.
+   - Reports and notifications.
+6. Stage 6 – Testing and Deployment
+   Weeks 19–24
+   - Security testing.
+   - Financial calculations testing.
+   - User acceptance testing.
+   - Production deployment.
+   - Monitoring and maintenance.
+The 24-week upper estimate includes contingency, integration and user acceptance work. Some development activities can run in parallel.
+9.1 Suggested team composition
+Role	Responsibility
+Project Lead	Architecture and project coordination
+Frontend Developer	Website and dashboards
+Backend Developer	APIs and business logic
+Database Developer	MongoDB and financial data integrity
+UI/UX Designer	Visual design and user experience
+QA Engineer	Functional and security testing
+A smaller team can combine these responsibilities, but the schedule may increase.
+10. Testing and acceptance criteria
+Before launching, the following test cases must pass.
+Test ID	Test scenario	Expected result
+TC01	Agent registration	Unique member ID generated
+TC02	Invalid login	Access rejected
+TC03	Manager creates agent	Agent assigned to manager
+TC04	Unauthorized dashboard access	Access denied
+TC05	Add new venture	Venture saved
+TC06	Add property	Unique property registered
+TC07	Two agents book same plot	Only one booking succeeds
+TC08	Customer payment	Payment recorded
+TC09	Commission calculation	Correct slab applied
+TC10	Duplicate commission request	No duplicate credit
+TC11	Commission approval	Wallet ledger updated once
+TC12	Payout request	Balance reserved and request recorded
+TC13	Cancelled booking	Inventory and financial adjustments processed
+TC14	Manager views reports	Only authorized team records displayed
+TC15	Chairman views analytics	Complete authorized business overview
+Go-live acceptance requirements:
+- No critical security vulnerabilities.
+- No duplicate property bookings.
+- Commission calculations independently verified.
+- Financial ledger reconciles with wallet balances.
+- Every role has been tested.
+- Backup restoration successfully tested.
+- All critical workflows pass user acceptance testing.
+11. Initial project setup commands
+For the first development milestone, use this setup.
+
+Prerequisites: Node.js LTS, npm and a MongoDB Atlas account.
+Create project
+mkdir ap-area-ventures
+cd ap-area-ventures
+
+mkdir client
+mkdir server
+mkdir docs
+Create React frontend
+cd client
+
+npm create vite@latest . -- --template react
+
+npm install
+
+npm install react-router-dom axios
+npm install lucide-react recharts
+npm install tailwindcss @tailwindcss/vite
+Create Node.js backend
+cd ../server
+
+npm init -y
+
+npm install express mongoose dotenv cors
+npm install bcryptjs jsonwebtoken
+npm install zod helmet express-rate-limit
+npm install cookie-parser morgan
+npm install multer cloudinary
+Development dependencies
+npm install -D nodemon jest supertest
+Initial environment variables
+Create server/.env:
+PORT=5000
+
+NODE_ENV=development
+
+MONGODB_URI=your_mongodb_connection_string
+
+JWT_ACCESS_SECRET=your_secure_secret
+
+JWT_REFRESH_SECRET=your_refresh_secret
+
+CLIENT_URL=http://localhost:5173
+Never commit .env files or production secrets to GitHub.
+Local development
+Frontend:
+cd client
+npm run dev
+Backend:
+cd server
+npm run dev
+Expected development addresses:
+- Frontend: http://localhost:5173
+- Backend: http://localhost:5000
+12. Final project deliverables
+At project completion, AP Area Ventures should have:
+Software delivery checklist
+Project delivery progress
+0/20
+[ ] Responsive public real estate website
+[ ] Chairman / Super Admin dashboard
+[ ] Senior Management dashboard
+[ ] Manager dashboard
+[ ] Agent / Member dashboard
+[ ] Secure registration and authentication
+[ ] Member hierarchy management
+[ ] Venture and property inventory
+[ ] Customer CRM and lead tracking
+[ ] Property booking and sales
+[ ] Customer payment management
+[ ] Performance-based commission engine
+[ ] Commission approval system
+[ ] Member wallet and payout system
+[ ] Financial accounting and reports
+[ ] Business analytics dashboard
+[ ] Notifications and communication
+[ ] Legal documentation management
+[ ] Audit logs and security controls
+[ ] Production deployment and documentation
+13. Business decisions still required before coding the financial engine
+Your four major requirements are confirmed. However, there are some financial rules that should not be guessed.
+
+These are the remaining configuration decisions:
+Decision	What must be finalized
+Commission base	Booking amount, agreement value or collected payment
+Performance target	Sales amount, booking count or both
+Slab period	Monthly, quarterly or annual
+Slab method	Marginal or retroactive
+Manager earnings	Separate management incentive or commission share
+Payment approval	Who verifies customer payments
+Cancellation	Refund and commission reversal policy
+Payout	Minimum withdrawal and approval rules
+The system can support these through admin configuration rather than requiring code changes whenever business policies change.
+14. Recommended first development milestone
+Milestone 01 – Foundation and Core Administration
+I recommend starting with these features rather than implementing all 30 chapters simultaneously.
+1. Create the complete project structure.
+2. Connect MongoDB Atlas.
+3. Implement authentication.
+4. Implement four-level hierarchy.
+5. Create Chairman dashboard.
+6. Create member management.
+7. Create venture registration.
+8. Create property inventory.
+9. Establish protected API routes.
+10. Implement initial audit logging.
+Once these are working, proceed to booking, payments and the commission engine.
+
+One important architecture decision: Keep the commission engine separate from the booking module. This allows AP Area Ventures to modify commission rules in the future without rewriting its property sales system.
+15. Let's finalize the initial commission and hierarchy rules
+Before building the commission engine, I need one important decision:
+A. What amount should commission be calculated on?
+Booking amount
+Full agreement value
+Actual customer payment collected
+B. When should performance slabs reset?
+Monthly
+Quarterly
+Yearly
+C. How should managers earn?
+Separate manager incentive
+Percentage of team sales
+Personal commission + team incentive
+No separate manager commission
+D. How should performance slabs calculate commission?
+Entire eligible sales amount at achieved rate
+Different rates for each incremental slab
+Confirm financial rules
+Next development objective: Build AP Area Ventures as a production-ready real estate management platform with accurate financial calculations, controlled hierarchy, transparent commission records and a professional public website.
+
+I'll check the Indian rules for this kind of plan first, so the website overview is safe to build on.
+Project overview: Real Estate MLM Website
+This is a web portal where a real estate company sells plots through a network of agents. It tracks each agent's team, plot bookings, commissions, promotions and payouts.
+Users
+- Admin (company): manages ventures, plots, agents, rates, approvals and payouts.
+- Agent: adds customers, books plots, and views team, earnings and promotion progress.
+- Customer: views their plot, payments, receipts and documents.
+Ranks and commission (₹ per sq yard, as I read your sheet)
+The 9th rank is Chairman Club (CC). Please check the GM value under 1800 and the CGM value under 1500. They're unclear on paper, so I used the calculated figures.
+Promotion rules
+Promotion	Requirement
+MM → SMM	3 plots
+SMM → DGM	3 MMs
+DGM → GM	3 SMMs
+GM → CGM	2 GMs
+CGM → DED	2 CGMs
+DED → ED	2 DEDs
+ED → Sr ED	1 ED
+Sr ED → CC	1 Sr ED
+Commission example (183 sq yd, ₹2000 column)
+The total pool is 183 × 2000 = ₹3,66,000. I've assumed differential commission, where each upline gets only the gap between their rank and the one below, with one person at every rank:
+- The selling MM gets ₹1,83,000.
+- SMM, DGM and GM get ₹36,600 each.
+- CGM, DED, ED and Sr ED get ₹18,300 each.
+Pages and modules
+1. Public site: home, about, ventures, layout gallery, contact, login.
+2. Plot management: venture-wise plot map showing available, blocked and sold.
+3. Booking: customer details, advance, instalments, receipts.
+4. Team tree: sponsor ID and downline view.
+5. Commission engine: auto-calculates on payments received.
+6. Promotion engine: checks the rules and upgrades ranks after admin approval.
+7. Payouts: wallet, statements, TDS, payment status.
+8. Reports: sales by venture, agent and month.
+Suggested stack: React, Node.js/Express, MongoDB or PostgreSQL, JWT login, and WhatsApp/SMS alerts.
+Legal points to settle first
+- Indian direct selling rules ban promoting or enrolling people in pyramid schemes. Pay commission only on real plot sales, with no joining fee and no reward just for recruiting. Ask a lawyer to check the team-based promotion rules.
+- Under RERA, a project must be registered before plots are advertised or sold, and agents must be registered too. Add fields for both RERA numbers. I'm not a lawyer, so confirm how this applies in your state.
+Confirm with the client
+- Company name
+- What the five rate columns mean (different ventures or plot prices?)
+- Whether commission is differential, and what happens when two people have the same rank
+- Whether promotion counts direct members only or the whole team
+I can also turn this into a client-ready proposal document.
+
+AJAREALESTATE
+5 columns are perctnge commison fot carder wise for plot booking eg:if i an marketing manaher i get the client he buyed the plot is suppse 2000 he get in that it 1000 he will take and reamning will send to abive people vbased on above perctang e tbale
+
+Got it. For AJA Real Estate, the seller takes their cadre percentage, and each person above gets only the difference between their percentage and the one already paid below. The total never goes above 100%.
+Example: MM sells, rate ₹2000 per sq yd, plot 183 sq yd
+Suppose the people above this MM are an SMM, a GM and a Sr ED.
+Person	Gets (%)	Per sq yd	Total
+MM (seller)	50	₹1000	₹1,83,000
+SMM	60 − 50 = 10	₹200	₹36,600
+GM	80 − 60 = 20	₹400	₹73,200
+Sr ED	100 − 80 = 20	₹400	₹73,200
+Total	100	₹2000	₹3,66,000
+If a cadre is missing (here DGM), the next senior person gets that gap.
+Commission logic (copy-paste)
+js
+const PCT = { MM:50, SMM:60, DGM:70, GM:80, CGM:85, DED:90, ED:95, SRED:100 };
+
+// chain = [seller, sponsor, sponsor's sponsor, ...]
+function calculateCommission(chain, rate, sqYards) {
+  let paid = 0;
+  const payouts = [];
+
+  for (const member of chain) {
+    const gap = (PCT[member.rank] || 0) - paid;
+    if (gap <= 0) continue; // same or lower rank gets nothing
+
+    payouts.push({
+      memberId: member.id,
+      rank: member.rank,
+      percent: gap,
+      amount: (rate * gap * sqYards) / 100,
+    });
+    paid = PCT[member.rank];
+  }
+  return payouts;
+}
+
+console.log(calculateCommission(
+  [{id:1,rank:"MM"},{id:2,rank:"SMM"},{id:3,rank:"GM"},{id:4,rank:"SRED"}],
+  2000, 183
+)); // 183000, 36600, 73200, 73200
+rate is 2000, 1800, 1500, 1200 or 1000, depending on the column that applies to the booking.
+Confirm these with AJA
+- Same rank above the seller: I've given them nothing. Some companies pay a small "same cadre" bonus.
+- No Sr ED in the chain: the leftover stays with the company.
+- Part payments: release commission in proportion to the amount the customer has paid, not all at booking.
+- Chairman Club: your table shows no percentage for it, so ask if it gets a separate reward.ONCE CHECK THIS ALSO EG IAMA TMARKETING MANAGER LEVELI SEELED ONE PLOT TO CUSTOMER THEY PAID 2000 PER ONE GAJJAM INTHAT AMOUNT 50%=1000 GIVEN TO HIM AND THEN REMAINING 50% WILL GO TO ABOVE RANKS CHAIRMMAN CLUB HE NO TGET THIS COMISON
+Worked for 15s
+Understood! Now the commission structure for AJA REAL ESTATE is much clearer. The important rule is that the Chairman Club (CC) does not receive any commission.
+
+You are describing a 100% commission distribution model with differential commission allocation across the management hierarchy.
+
+The Marketing Manager (MM) who directly sells the plot receives 50%, and the remaining 50% is distributed among eligible higher-ranking members according to the difference between their cadre percentages.
+1. Confirmed commission structure
+Assuming ₹2,000 per square yard is the commission-distribution amount:
+₹2,000 per square yard
+₹1,000
+Marketing Manager – Direct Seller
+
+50% of the commission pool
+MM: 50%
+
+Higher cadres: 50%
+₹1,000
+Remaining amount distributed among eligible higher cadres
+Chairman Club receives ₹0 commission.
+2. Exact cadre-wise commission distribution
+The full hierarchy, assuming every cadre exists above the selling Marketing Manager:
+Cadre	Total entitlement	Incremental commission	Amount per sq yd
+MM (Seller)	50%	50%	₹1,000
+SMM	60%	10%	₹200
+DGM	70%	10%	₹200
+GM	80%	10%	₹200
+CGM	85%	5%	₹100
+DED	90%	5%	₹100
+ED	95%	5%	₹100
+Sr ED	100%	5%	₹100
+Chairman Club	No commission	0%	₹0
+Total	100%	100%	₹2,000
+The important distinction:
+- MM receives 50%.
+- SMM receives 60% minus 50% = 10%.
+- DGM receives 70% minus 60% = 10%.
+- GM receives 80% minus 70% = 10%.
+- This continues until Sr ED receives the final 5%.
+- Chairman Club receives nothing.
+This prevents the commission distribution from exceeding 100%.
+3. Example: 183 square yards × ₹2,000
+Total commission pool
+₹3,66,000
+183 × ₹2,000
+Cadre	Calculation	Total
+MM	50%	₹1,83,000
+SMM	10%	₹36,600
+DGM	10%	₹36,600
+GM	10%	₹36,600
+CGM	5%	₹18,300
+DED	5%	₹18,300
+ED	5%	₹18,300
+Sr ED	5%	₹18,300
+Chairman Club	0%	₹0
+Total	100%	₹3,66,000
+4. What happens if a cadre is missing?
+This should be automatic.
+
+Example hierarchy:
+
+MM → SMM → GM → Sr ED → Chairman Club
+
+DGM and CGM and DED and ED are missing.
+Member	Calculation	Receives
+MM	50%	₹1,000
+SMM	60 − 50 = 10%	₹200
+GM	80 − 60 = 20%	₹400
+Sr ED	100 − 80 = 20%	₹400
+Chairman Club	0%	₹0
+Total	100%	₹2,000
+The missing cadres' commission gaps go to the next eligible higher cadre, not to the Chairman Club.
+5. Final commission calculation logic for development
+This is the rule I recommend implementing in the AJA Real Estate commission engine.
+const CADRE_PERCENTAGES = {
+  MM: 50,
+  SMM: 60,
+  DGM: 70,
+  GM: 80,
+  CGM: 85,
+  DED: 90,
+  ED: 95,
+  SRED: 100,
+  CC: 0
+};
+
+function calculateCommission(chain, rate, area) {
+  let previousPercentage = 0;
+  const payouts = [];
+
+  for (const member of chain) {
+    if (member.rank === "CC") continue;
+
+    const currentPercentage =
+      CADRE_PERCENTAGES[member.rank];
+
+    if (currentPercentage <= previousPercentage) continue;
+
+    const gap = currentPercentage - previousPercentage;
+
+    const amount = area * rate * gap / 100;
+
+    payouts.push({
+      memberId: member.id,
+      rank: member.rank,
+      percentage: gap,
+      amount
+    });
+
+    previousPercentage = currentPercentage;
+  }
+
+  return payouts;
+}
+This is an illustrative calculation function. Production implementation must also validate the complete sponsor chain, freeze the applicable rank and rate at the transaction date, and handle partial payments, reversals and duplicate transactions.
+6. How this should work in the AJA Real Estate website
+Plot booking commission workflow
+1. Customer selects a plot
+   
+   Venture, plot number, area and applicable rate.
+2. Agent creates booking
+   
+   The selling agent's member ID and reporting hierarchy are recorded.
+3. Payment is verified
+   
+   Only verified eligible collections enter the commission calculation.
+4. Commission engine runs
+   
+   System identifies the selling member, eligible uplines and cadre percentages.
+5. Differential commission is distributed
+   
+   Each eligible cadre receives the difference between its percentage and the previous qualifying cadre.
+6. Admin approval and wallet credit
+   
+   All commission entries are recorded with transaction references.
+7. Five rate columns
+The five columns should be configurable by venture or booking category.
+Rate column	Commission pool per sq yd
+A	₹2,000
+B	₹1,800
+C	₹1,500
+D	₹1,200
+E	₹1,000
+The admin selects the applicable column for each venture or booking. The system then calculates the commission automatically.
+8. Three rules to lock before implementation
+1. Same-rank uplines: My proposed rule is zero additional commission for a same-rank upline, because the previous qualifying percentage has already been allocated.
+2. Chairman Club: Explicitly excluded from commission, including when it appears above Sr ED.
+3. Partial payments: Distribute commission proportionately against verified customer collections, with final reconciliation against the booking.
+Legal safeguard: Differential payouts based on genuine property transactions still need review under applicable Indian real estate and direct-selling laws. In particular, promotions based on recruiting or building a downline must not reward recruitment itself or create a prohibited pyramid scheme. Obtain Indian legal advice before activating this compensation structure.
+Commission model documented
+My recommendation: Use this exact commission logic as a separate, configurable financial engine in the AJA Real Estate platform. Do not mix it with property pricing, booking management or promotion calculations.
+
+The next useful step is to build the actual commission management module, including cadre configuration, sponsor-chain calculation, booking-linked payouts, admin approvals and member commission statements.
+
+GIVE METHE CHAPTERS 30 CHAPETRS I WANT IIN DETAILE ACHCHAPTER CONSSITS OF 1.1 TO 1.9 FOR LST CHAPTER LIKE THAT GIVEE REAMIANIGN GIVE AND MAKE THW WEBSITE FOR THE MERN STAVKCK
+Worked for 50s
+AJA REAL ESTATE – COMPLETE 30-CHAPTER WEBSITE DEVELOPMENT PROJECT
+AJA REAL ESTATE
+Real Estate Management & Differential Commission Platform
+MERN Stack Development
+Total chapters
+30
+Subchapters
+270
+Frontend
+
+React.js
+Backend
+
+Node.js + Express
+Database
+
+MongoDB
+Platform
+
+Web application
+I will structure this as a complete software development project, not just a normal real estate website.
+
+Every chapter will contain nine subsections (01.1–01.9), covering requirements, design, implementation, functionality, validation and testing.
+1. Project definition
+Project name: AJA Real Estate
+
+Project type: Real Estate Sales, Agent Network, Venture Management and Differential Commission Management System.
+Main business model
+1. Company registers real estate ventures.
+2. Admin adds plots and their prices.
+3. Agents register customers.
+4. Agents book available plots.
+5. Customers make payments.
+6. System calculates commissions based on the selling agent's cadre and eligible uplines.
+7. Eligible managers receive differential commissions.
+8. Admin approves commissions and payouts.
+9. The system tracks promotions and performance.
+10. Chairman receives business-wide reports, but Chairman Club receives no commission.
+Confirmed commission hierarchy
+MM
+50%
+SMM
+60%
+DGM
+70%
+GM
+80%
+CGM
+85%
+DED
+90%
+ED
+95%
+Sr ED
+100%
+Chairman Club
+0%
+CC is excluded from commission distribution. The rates are cumulative cadre entitlements; payouts are calculated as incremental differences.
+Five commission rate columns
+Rate	MM receives (50%)	Sr ED receives (100%)
+₹2,000	₹1,000	₹2,000
+₹1,800	₹900	₹1,800
+₹1,500	₹750	₹1,500
+₹1,200	₹600	₹1,200
+₹1,000	₹500	₹1,000
+2. Complete 30 chapters with 270 subsections
+PHASE I – BUSINESS ANALYSIS AND WEBSITE FOUNDATION
+Chapters 01–05
+CHAPTER 01 – Project Introduction and Business Requirements
+Objective: Define the AJA Real Estate business model, project scope and software requirements.
+
+1.1 Introduction to AJA Real Estate
+
+1.2 Real Estate Business Overview
+
+1.3 Business Objectives and Goals
+
+1.4 Problem Statement and Existing System Analysis
+
+1.5 Proposed Software Solution
+
+1.6 Business Model and Revenue Structure
+
+1.7 Agent Network and Management Hierarchy
+
+1.8 Project Scope and Limitations
+
+1.9 Functional and Non-Functional Requirements
+
+Deliverable: Complete Software Requirements Specification (SRS).
+CHAPTER 02 – System Architecture and Technology Selection
+Objective: Design the complete MERN stack architecture.
+
+2.1 Introduction to MERN Stack
+
+2.2 React.js Frontend Architecture
+
+2.3 Node.js and Express.js Backend Architecture
+
+2.4 MongoDB Database Architecture
+
+2.5 Client-Server Communication
+
+2.6 REST API Architecture
+
+2.7 Authentication and Authorization Architecture
+
+2.8 Third-Party Services and Integrations
+
+2.9 System Architecture Diagram and Technical Documentation
+
+Deliverable: Complete technical architecture.
+CHAPTER 03 – UI/UX Design and Branding
+Objective: Create a professional real estate corporate design.
+
+3.1 AJA Real Estate Brand Identity
+
+3.2 Logo and Brand Guidelines
+
+3.3 Colour Palette and Typography
+
+3.4 Website Layout and Navigation Design
+
+3.5 Desktop Interface Design
+
+3.6 Tablet and Mobile Responsive Design
+
+3.7 Dashboard UI Components
+
+3.8 Forms, Tables, Charts and Cards
+
+3.9 UI/UX Prototype and Design Approval
+
+Deliverable: Complete responsive design system.
+CHAPTER 04 – Public Website Development
+Objective: Build the public-facing corporate website.
+
+4.1 Homepage Development
+
+4.2 About Us Page
+
+4.3 Company Vision and Mission
+
+4.4 Our Ventures Page
+
+4.5 Property Listings Page
+
+4.6 Business Opportunities Page
+
+4.7 Become an Agent Registration Page
+
+4.8 Contact Us and Enquiry Page
+
+4.9 Footer, SEO and Website Navigation
+
+Deliverable: Complete public website.
+CHAPTER 05 – Property Discovery and Venture Presentation
+Objective: Allow customers to explore ventures and properties.
+
+5.1 Venture Listing Interface
+
+5.2 Venture Details Page
+
+5.3 Property Search Functionality
+
+5.4 Location-Based Property Filtering
+
+5.5 Budget and Price Filtering
+
+5.6 Property Image Gallery
+
+5.7 Plot Layout and Map Display
+
+5.8 Property Availability Indicators
+
+5.9 Property Enquiry and Lead Generation
+
+Deliverable: Customer property discovery system.
+PHASE II – AUTHENTICATION, USERS AND MANAGEMENT HIERARCHY
+Chapters 06–10
+CHAPTER 06 – User Registration and Authentication
+Objective: Implement secure registration and login.
+
+6.1 User Registration
+
+6.2 Unique Member ID Generation
+
+6.3 Mobile Number Verification
+
+6.4 Email Verification
+
+6.5 Login and Logout
+
+6.6 Password Reset and Recovery
+
+6.7 JWT Authentication
+
+6.8 Refresh Token and Session Management
+
+6.9 Authentication Security and Testing
+
+Deliverable: Complete authentication module.
+CHAPTER 07 – User Profile and Member Management
+Objective: Manage all registered users.
+
+7.1 Member Profile Creation
+
+7.2 Personal Information Management
+
+7.3 Contact Information Management
+
+7.4 Profile Photograph Upload
+
+7.5 KYC Document Upload
+
+7.6 Bank Account Details
+
+7.7 Member Joining Date and Status
+
+7.8 Member Profile Editing
+
+7.9 Member History and Activity Tracking
+
+Deliverable: Member management module.
+CHAPTER 08 – Role-Based Access Control
+Objective: Define permissions for every user category.
+
+8.1 Admin Role Management
+
+8.2 Chairman Role Management
+
+8.3 Senior Management Permissions
+
+8.4 Manager Permissions
+
+8.5 Marketing Manager Permissions
+
+8.6 Agent Permissions
+
+8.7 Customer Permissions
+
+8.8 Protected Routes and API Authorization
+
+8.9 Role-Based Security Testing
+
+Deliverable: Secure RBAC system.
+CHAPTER 09 – Organizational Hierarchy Management
+Objective: Implement the AJA Real Estate management structure.
+
+9.1 Chairman Management
+
+9.2 Senior Management Allocation
+
+9.3 Manager Registration and Allocation
+
+9.4 Marketing Manager Registration
+
+9.5 Agent Assignment
+
+9.6 Sponsor ID and Reporting Manager Mapping
+
+9.7 Direct and Indirect Downline Tracking
+
+9.8 Organizational Tree Visualization
+
+9.9 Hierarchy Transfer and History Management
+
+Deliverable: Complete management hierarchy system.
+CHAPTER 10 – Admin, Chairman and Member Dashboards
+Objective: Create role-specific dashboards.
+
+10.1 Chairman Dashboard
+
+10.2 Senior Management Dashboard
+
+10.3 Manager Dashboard
+
+10.4 Marketing Manager Dashboard
+
+10.5 Agent Dashboard
+
+10.6 Customer Dashboard
+
+10.7 KPI Cards and Business Statistics
+
+10.8 Dashboard Charts and Analytics
+
+10.9 Dashboard Access and Data Validation
+
+Deliverable: All user dashboards.
+PHASE III – VENTURE, PROPERTY AND SALES MANAGEMENT
+Chapters 11–15
+CHAPTER 11 – Real Estate Venture Management
+Objective: Manage multiple real estate projects.
+
+11.1 Venture Registration
+
+11.2 Venture Identification Number
+
+11.3 Venture Name and Description
+
+11.4 Venture Location and Address
+
+11.5 Developer and Owner Details
+
+11.6 Venture Images and Gallery
+
+11.7 Venture Legal Documentation
+
+11.8 RERA Registration Information and Verification
+
+11.9 Venture Approval and Status Management
+
+Deliverable: Venture management module.
+CHAPTER 12 – Plot and Property Inventory Management
+Objective: Manage all plots and units.
+
+12.1 Plot Registration
+
+12.2 Unique Plot Number Generation
+
+12.3 Plot Dimensions and Measurements
+
+12.4 Square Yard Calculation
+
+12.5 Plot Pricing Configuration
+
+12.6 Available Plot Management
+
+12.7 Reserved Plot Management
+
+12.8 Sold and Blocked Plot Management
+
+12.9 Inventory Reports and History
+
+Deliverable: Plot inventory system.
+CHAPTER 13 – Interactive Venture Layout and Plot Map
+Objective: Create an interactive plot layout.
+
+13.1 Venture Layout Upload
+
+13.2 Plot Boundary Identification
+
+13.3 Interactive Plot Mapping
+
+13.4 Available Plot Colour Identification
+
+13.5 Reserved Plot Colour Identification
+
+13.6 Sold Plot Colour Identification
+
+13.7 Plot Number and Area Display
+
+13.8 Plot Selection and Customer Enquiry
+
+13.9 Live Layout Synchronization
+
+Deliverable: Interactive property layout.
+CHAPTER 14 – Customer Relationship Management (CRM)
+Objective: Manage enquiries and customer relationships.
+
+14.1 Customer Registration
+
+14.2 Customer Profile Management
+
+14.3 Website Enquiry Management
+
+14.4 Lead Generation
+
+14.5 Lead Assignment to Agents
+
+14.6 Customer Follow-Up Management
+
+14.7 Site Visit Scheduling
+
+14.8 Lead Conversion Tracking
+
+14.9 Customer History and Reports
+
+Deliverable: CRM and lead management.
+CHAPTER 15 – Property Booking and Sales Management
+Objective: Complete property booking and sales workflows.
+
+15.1 Plot Booking Creation
+
+15.2 Customer and Agent Assignment
+
+15.3 Booking Reference Number Generation
+
+15.4 Booking Advance Management
+
+15.5 Agreement Amount Management
+
+15.6 Booking Confirmation
+
+15.7 Booking Cancellation
+
+15.8 Sales Verification and Approval
+
+15.9 Booking and Sales Reports
+
+Deliverable: Complete booking and sales module.
+PHASE IV – FINANCIAL MANAGEMENT AND COMMISSION ENGINE
+Chapters 16–20 – Most Important Business Logic
+CHAPTER 16 – Customer Payment and Installment Management
+Objective: Track all customer payments.
+
+16.1 Payment Record Creation
+
+16.2 Booking Advance Payment
+
+16.3 Installment Configuration
+
+16.4 Partial Payment Management
+
+16.5 Payment Method Management
+
+16.6 Bank and UPI Transaction Reference
+
+16.7 Payment Verification and Approval
+
+16.8 Payment Receipts and Invoices
+
+16.9 Payment History and Outstanding Reports
+
+Deliverable: Customer payment management system.
+CHAPTER 17 – Cadre and Commission Rate Configuration
+Objective: Configure the exact AJA commission table.
+
+17.1 Marketing Manager Cadre Configuration
+
+17.2 Senior Marketing Manager Configuration
+
+17.3 Deputy General Manager Configuration
+
+17.4 General Manager Configuration
+
+17.5 Chief General Manager Configuration
+
+17.6 Deputy Executive Director Configuration
+
+17.7 Executive Director Configuration
+
+17.8 Senior Executive Director Configuration
+
+17.9 Chairman Club Configuration and Commission Exclusion
+
+Deliverable: Admin-controlled cadre management system.
+CHAPTER 18 – Differential Commission Calculation Engine
+Objective: Automatically distribute commission to eligible uplines.
+
+18.1 Five Commission Rate Columns
+
+18.2 Commission Pool Calculation
+
+18.3 Selling Agent Commission Calculation
+
+18.4 Upline Differential Percentage Calculation
+
+18.5 Missing Cadre Gap Distribution
+
+18.6 Same-Rank and Duplicate-Rank Handling
+
+18.7 Chairman Club Commission Exclusion
+
+18.8 Partial Payment Commission Calculation
+
+18.9 Commission Reconciliation and Validation
+
+Deliverable: Automated differential commission engine.
+CHAPTER 19 – Commission Approval and Wallet Management
+Objective: Manage earnings and payouts.
+
+19.1 Commission Statement Generation
+
+19.2 Pending Commission Management
+
+19.3 Commission Verification
+
+19.4 Admin Commission Approval
+
+19.5 Member Wallet Creation
+
+19.6 Wallet Credit and Debit Ledger
+
+19.7 Commission Adjustment and Reversal
+
+19.8 Withdrawal Request Management
+
+19.9 Wallet Statements and Payout History
+
+Deliverable: Complete commission and wallet system.
+CHAPTER 20 – Financial Accounting and Payout Management
+Objective: Maintain accurate business financial records.
+
+20.1 Total Sales Revenue Calculation
+
+20.2 Customer Collection Tracking
+
+20.3 Commission Liability Calculation
+
+20.4 Member Payout Processing
+
+20.5 Bank Transfer Reconciliation
+
+20.6 Refund and Cancellation Accounting
+
+20.7 TDS and Applicable Tax Records
+
+20.8 Profit and Loss Reporting
+
+20.9 Financial Statements and Audit Reports
+
+Deliverable: Financial management system.
+PHASE V – PROMOTIONS, TEAM DEVELOPMENT AND BUSINESS ANALYTICS
+Chapters 21–25
+CHAPTER 21 – Agent Team Building and Network Management
+Objective: Manage the agent network and team structure.
+
+21.1 Agent Sponsor Registration
+
+21.2 Direct Member Management
+
+21.3 Team Member Allocation
+
+21.4 Direct and Indirect Team Tracking
+
+21.5 Downline Network Visualization
+
+21.6 Manager-Wise Team Management
+
+21.7 Team Sales Tracking
+
+21.8 Team Member Performance
+
+21.9 Team Growth Reports
+
+Deliverable: Complete agent network management.
+CHAPTER 22 – Promotion and Rank Upgrade Management
+Objective: Automate cadre promotions based on approved business performance.
+
+22.1 Promotion Policy Configuration
+
+22.2 Marketing Manager to SMM Promotion
+
+22.3 SMM to DGM Promotion
+
+22.4 DGM to GM Promotion
+
+22.5 GM to CGM Promotion
+
+22.6 CGM to DED Promotion
+
+22.7 DED to ED Promotion
+
+22.8 ED to Sr ED Promotion
+
+22.9 Sr ED to Chairman Club Eligibility and Admin Approval
+
+Deliverable: Promotion management engine.
+Confirmed promotion structure
+Current rank	Next rank	Requirement
+MM	SMM	3 plots
+SMM	DGM	3 MMs
+DGM	GM	3 SMMs
+GM	CGM	2 GMs
+CGM	DED	2 CGMs
+DED	ED	2 DEDs
+ED	Sr ED	1 ED
+Sr ED	CC	1 Sr ED
+The promotion engine must verify eligible business activity and approved member status. Recruitment alone must not generate a financial reward.
+CHAPTER 23 – Performance and Target Management
+Objective: Track individual and organizational performance.
+
+23.1 Monthly Sales Target Configuration
+
+23.2 Quarterly Sales Target Configuration
+
+23.3 Annual Sales Target Configuration
+
+23.4 Individual Agent Target Tracking
+
+23.5 Manager-Wise Target Tracking
+
+23.6 Team-Wise Performance Calculation
+
+23.7 Target Achievement Percentage
+
+23.8 Performance Slab Eligibility
+
+23.9 Performance History and Comparison
+
+Deliverable: Performance tracking module.
+CHAPTER 24 – Incentives, Rewards and Recognition
+Objective: Manage approved sales-based incentive programs.
+
+24.1 Incentive Policy Configuration
+
+24.2 Sales Achievement Recognition
+
+24.3 Monthly Performance Rewards
+
+24.4 Quarterly Performance Rewards
+
+24.5 Annual Performance Rewards
+
+24.6 Top Agent Recognition
+
+24.7 Top Manager Recognition
+
+24.8 Reward Approval and Distribution
+
+24.9 Incentive History and Reports
+
+Deliverable: Incentive and recognition system.
+CHAPTER 25 – Business Intelligence and Analytics Dashboard
+Objective: Provide complete business intelligence for management.
+
+25.1 Total Venture Analytics
+
+25.2 Total Plot and Inventory Analytics
+
+25.3 Total Booking Analytics
+
+25.4 Sales Revenue Analytics
+
+25.5 Customer Collection Analytics
+
+25.6 Agent Performance Analytics
+
+25.7 Manager and Team Analytics
+
+25.8 Commission Distribution Analytics
+
+25.9 Monthly, Quarterly and Annual Reports
+
+Deliverable: Complete business analytics dashboard.
+PHASE VI – ADVANCED FEATURES, SECURITY AND DEPLOYMENT
+Chapters 26–30
+CHAPTER 26 – Notifications and Communication Management
+Objective: Automate communication between the company, members and customers.
+
+26.1 In-App Notification System
+
+26.2 New Member Registration Notifications
+
+26.3 Customer Booking Notifications
+
+26.4 Payment Confirmation Notifications
+
+26.5 Commission Notifications
+
+26.6 Promotion and Rank Notifications
+
+26.7 Payout Status Notifications
+
+26.8 Email and SMS Integration
+
+26.9 WhatsApp Business API Integration
+
+Deliverable: Centralized notification system.
+CHAPTER 27 – Admin Control Panel and System Configuration
+Objective: Provide complete control over the platform.
+
+27.1 Admin User Management
+
+27.2 Role and Permission Configuration
+
+27.3 Venture and Property Configuration
+
+27.4 Cadre and Commission Configuration
+
+27.5 Promotion Rule Configuration
+
+27.6 Booking and Payment Approval
+
+27.7 Commission and Payout Approval
+
+27.8 Website Content Management
+
+27.9 Global Settings and System Monitoring
+
+Deliverable: Complete super admin control panel.
+CHAPTER 28 – Legal Documentation and Compliance Management
+Objective: Maintain legal and business documentation.
+
+28.1 Company Registration Documents
+
+28.2 Venture Ownership Documentation
+
+28.3 Applicable RERA Registration Details
+
+28.4 Property Approval Documents
+
+28.5 Agent Registration and KYC
+
+28.6 Customer Booking Agreements
+
+28.7 Payment Receipts and Financial Documents
+
+28.8 Privacy Policy and Terms and Conditions
+
+28.9 Legal Verification History and Audit Records
+
+Deliverable: Legal document management system.
+CHAPTER 29 – Application Security, Testing and Quality Assurance
+Objective: Ensure the website is secure, reliable and accurate.
+
+29.1 Frontend Functional Testing
+
+29.2 Backend API Testing
+
+29.3 MongoDB Database Testing
+
+29.4 Authentication and Authorization Testing
+
+29.5 Hierarchy Permission Testing
+
+29.6 Commission Calculation Testing
+
+29.7 Booking and Payment Validation
+
+29.8 Security and Vulnerability Testing
+
+29.9 User Acceptance Testing and Bug Fixing
+
+Deliverable: Complete tested application.
+CHAPTER 30 – Production Deployment and Maintenance
+Objective: Deploy the AJA Real Estate website and maintain it.
+
+30.1 Domain Registration and Configuration
+
+30.2 Frontend Deployment
+
+30.3 Backend Deployment
+
+30.4 MongoDB Atlas Production Setup
+
+30.5 Environment Variables and Secret Management
+
+30.6 SSL and HTTPS Configuration
+
+30.7 Production Database Backup
+
+30.8 Monitoring and Performance Optimization
+
+30.9 Maintenance, Updates and Future Enhancements
+
+Deliverable: Live production-ready AJA Real Estate website.
+3. MERN stack website architecture
+This is the technical architecture I recommend using for all 30 chapters.
+aswebmatrix.com
+Layer	Technology	Purpose
+Frontend	React.js + Vite	Website and dashboards
+UI	Tailwind CSS	Responsive design
+Icons	Lucide React	Interface icons
+Backend	Node.js	Server runtime
+API	Express.js	REST APIs
+Database	MongoDB Atlas	Business data
+ODM	Mongoose	Database models
+Authentication	JWT + bcrypt	Secure login
+Charts	Recharts	Analytics
+Maps	Leaflet	Property maps
+File storage	Cloudinary	Property photos and documents
+Validation	Zod	Data validation
+Testing	Jest + Supertest + Vitest	Application testing
+Deployment	Vercel + Render	Production hosting
+3.1 Application architecture
+AJA REAL ESTATE WEB APPLICATION
+React.js + Vite + Tailwind CSS
+Public Website
+Customers
+Admin Panel
+Management
+Member Panel
+Agents
+EXPRESS.JS REST API
+Authentication • Authorization • Business Logic
+Business Services
+Booking, CRM, commission, hierarchy
+Security Services
+JWT, RBAC, audit, validation
+MONGODB ATLAS
+Users • Ventures • Properties • Bookings • Payments • Commissions
+3.2 Complete project folder structure
+AJA-REAL-ESTATE/
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   │   ├── public/
+│   │   │   ├── admin/
+│   │   │   ├── chairman/
+│   │   │   ├── management/
+│   │   │   ├── manager/
+│   │   │   ├── agent/
+│   │   │   └── customer/
+│   │   ├── features/
+│   │   │   ├── auth/
+│   │   │   ├── ventures/
+│   │   │   ├── properties/
+│   │   │   ├── bookings/
+│   │   │   ├── commission/
+│   │   │   ├── hierarchy/
+│   │   │   ├── promotions/
+│   │   │   └── reports/
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── context/
+│   │   ├── routes/
+│   │   └── utils/
+│   └── package.json
+│
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── models/
+│   │   ├── controllers/
+│   │   ├── routes/
+│   │   ├── middleware/
+│   │   ├── services/
+│   │   ├── validators/
+│   │   ├── jobs/
+│   │   ├── utils/
+│   │   └── server.js
+│   └── package.json
+│
+├── documentation/
+│   ├── SRS.md
+│   ├── DATABASE.md
+│   ├── API.md
+│   ├── COMMISSION_RULES.md
+│   ├── HIERARCHY.md
+│   └── TESTING.md
+│
+├── .gitignore
+└── README.md
+4. Initial website starter – Ready to set up
+AJA Real Estate – MERN Starter
+Project files created
+React frontend + Express backend foundation
+Included:
+- Responsive corporate homepage
+- Venture listing interface
+- Login page UI
+- Admin dashboard layout
+- Member dashboard layout
+- Express backend
+- MongoDB connection configuration
+- Environment variable template
+   Download MERN project starter
+This is the initial runnable foundation, not the completed 30-chapter application. The commission, authentication, booking and financial modules still need their actual backend implementations.
+5. Development execution order
+I recommend building the actual website in this order:
+Milestone	Chapters	Result
+1	1–5	Public website
+2	6–10	Authentication and dashboards
+3	11–15	Ventures, plots and bookings
+4	16–20	Payments and commission engine
+5	21–25	Team, promotions and analytics
+6	26–30	Notifications, security and deployment
+One important implementation rule: The Chairman Club must never receive commission, and the differential commission engine must not exceed the 100% distribution pool.
+
+The 30 chapters above form the master development specification. The next implementation milestone should be Chapters 1–10, followed by the property and financial modules.
+
+GIVE ME IN DETAILL EACHSUB MODULE
+AJA REAL ESTATE – DETAILED PROJECT DOCUMENTATION
+30 Chapters × 9 Submodules = 270 Detailed Submodules
+AJA REAL ESTATE
+Complete MERN Stack Real Estate Management Platform
+30
+Chapters
+270
+Submodules
+6
+Development phases
+Technology: MongoDB + Express.js + React.js + Node.js
+
+Application: Public Website + Chairman/Admin + Management + Agent + Customer Portals
+
+Core business logic: Property sales, agent hierarchy, cadre-based differential commission, promotions and financial management.
+Below is the detailed functional specification. Each submodule describes what must be developed, how it should work and what functionality it must provide.
+PHASE I – BUSINESS ANALYSIS AND WEBSITE FOUNDATION
+CHAPTER 01 – Project Introduction and Business Requirements
+Objective: Establish the complete business requirements and functional scope of AJA Real Estate.
+1.1 Introduction to AJA Real Estate
+- Introduce AJA Real Estate as a real estate venture and property sales organization.
+- Explain its property marketing, agent network and commission distribution model.
+- Define the purpose of the digital platform.
+- Establish the relationship between the company, agents, customers and management.
+1.2 Real Estate Business Overview
+- Describe the company's real estate activities.
+- Define the process of acquiring, registering and marketing ventures.
+- Explain plot sales, customer bookings and payment collection.
+- Identify the business stakeholders and their responsibilities.
+1.3 Business Objectives and Goals
+- Digitize property sales and booking operations.
+- Centralize customer and agent information.
+- Automate cadre-based commission calculations.
+- Improve transparency in sales and financial records.
+- Provide management with real-time business reports.
+1.4 Problem Statement and Existing System Analysis
+- Identify problems with manual plot booking records.
+- Identify errors in manual commission calculations.
+- Study difficulties in tracking agent reporting relationships.
+- Identify delays in payment verification and payouts.
+- Establish how the proposed platform addresses these problems.
+1.5 Proposed Software Solution
+- Develop a centralized real estate website.
+- Create separate dashboards for authorized user roles.
+- Implement property inventory and booking management.
+- Automate commission and promotion calculations.
+- Maintain a central database for all transactions.
+1.6 Business Model and Revenue Structure
+- Define the company's property sales model.
+- Configure venture-wise property prices.
+- Define the five commission rate columns: ₹2,000, ₹1,800, ₹1,500, ₹1,200 and ₹1,000.
+- Define how commission is allocated between sellers and eligible uplines.
+- Maintain separate records for company revenue, collections and commission liabilities.
+1.7 Agent Network and Management Hierarchy
+- Define Chairman, Senior Management, Managers and Agents.
+- Configure the cadre structure from MM through Sr ED.
+- Associate every member with an authorized reporting relationship.
+- Maintain sponsor IDs and team relationships.
+- Exclude Chairman Club from commission allocation.
+1.8 Project Scope and Limitations
+- Define the public website, admin panel and member dashboards.
+- Include property discovery, CRM, booking and payment workflows.
+- Include commission, promotion, wallet and analytics modules.
+- Exclude mobile applications from the initial development scope.
+- Identify integrations and legal requirements that need separate approval.
+1.9 Functional and Non-Functional Requirements
+- Document all user-facing functions and system workflows.
+- Define performance, availability and security requirements.
+- Specify browser and device compatibility.
+- Define database integrity and backup requirements.
+- Prepare measurable software acceptance criteria.
+Chapter output: Approved SRS, business workflow and project scope.
+CHAPTER 02 – System Architecture and Technology Selection
+Objective: Design the technical structure of the complete MERN application.
+2.1 Introduction to MERN Stack
+- Explain MongoDB, Express.js, React.js and Node.js.
+- Define the responsibilities of each technology.
+- Establish communication between frontend, backend and database.
+- Select compatible versions and project dependencies.
+2.2 React.js Frontend Architecture
+- Create a component-based React application.
+- Organize public pages and authenticated dashboards.
+- Implement reusable navigation, cards, tables and forms.
+- Establish routing and application state management.
+- Configure frontend API communication.
+2.3 Node.js and Express.js Backend Architecture
+- Initialize the Node.js backend.
+- Configure the Express server.
+- Create modular controllers, routes and services.
+- Implement centralized error handling.
+- Separate business logic from HTTP request handling.
+2.4 MongoDB Database Architecture
+- Design the database collections.
+- Establish relationships between users, properties and bookings.
+- Create Mongoose models and validation rules.
+- Configure unique indexes and query indexes.
+- Implement database backup and recovery procedures.
+2.5 Client-Server Communication
+- Establish HTTP communication between React and Express.
+- Configure API request and response structures.
+- Implement loading and error states.
+- Configure CORS and allowed origins.
+- Protect private data during transmission.
+2.6 REST API Architecture
+- Create versioned API endpoints under /api/v1.
+- Separate endpoints by business module.
+- Define HTTP methods and request parameters.
+- Implement pagination, filtering and sorting.
+- Document endpoints using Swagger/OpenAPI.
+2.7 Authentication and Authorization Architecture
+- Implement secure login and registration.
+- Generate and validate authentication tokens.
+- Create role-based access middleware.
+- Restrict records based on organizational relationships.
+- Protect administrative and financial operations.
+2.8 Third-Party Services and Integrations
+- Integrate Cloudinary for image and document storage.
+- Configure email and SMS service providers.
+- Plan WhatsApp Business API integration.
+- Integrate payment gateways only if approved.
+- Configure map services for venture locations.
+2.9 System Architecture Diagram and Technical Documentation
+- Prepare frontend and backend architecture diagrams.
+- Document database interactions.
+- Define API communication flows.
+- Document security boundaries.
+- Maintain architecture and deployment documentation.
+Chapter output: Technical architecture, technology stack and API design.
+CHAPTER 03 – UI/UX Design and Branding
+Objective: Create a premium, professional and consistent real estate user experience.
+3.1 AJA Real Estate Brand Identity
+- Establish the company's digital brand identity.
+- Define the brand personality and visual direction.
+- Apply the brand consistently across all application pages.
+- Maintain professional presentation for customers and agents.
+3.2 Logo and Brand Guidelines
+- Create the website logo placement.
+- Define logo variations for desktop and mobile.
+- Establish minimum logo dimensions and spacing.
+- Define rules for logo usage on documents and dashboards.
+3.3 Colour Palette and Typography
+- Select primary, secondary and accent colours.
+- Define typography for headings and body text.
+- Configure success, warning and error colours.
+- Maintain readability and visual consistency.
+3.4 Website Layout and Navigation Design
+- Design the main navigation bar.
+- Create header and footer components.
+- Define page sections and content hierarchy.
+- Establish navigation between public pages.
+3.5 Desktop Interface Design
+- Design full-width desktop layouts.
+- Create dashboard sidebars and content areas.
+- Optimize property listings for larger screens.
+- Maintain consistent alignment and spacing.
+3.6 Tablet and Mobile Responsive Design
+- Implement responsive grid layouts.
+- Adapt navigation for smaller screens.
+- Optimize tables and forms for touch devices.
+- Test dashboard usability across screen sizes.
+3.7 Dashboard UI Components
+- Design KPI cards and summary widgets.
+- Create reusable data tables.
+- Build charts and performance indicators.
+- Design profile cards and notification panels.
+3.8 Forms, Tables, Charts and Cards
+- Establish consistent form components.
+- Create dropdowns, date pickers and validation messages.
+- Design searchable and sortable tables.
+- Create reusable chart and data visualization components.
+3.9 UI/UX Prototype and Design Approval
+- Prepare website wireframes.
+- Develop high-fidelity screen designs.
+- Test navigation and usability.
+- Collect stakeholder feedback.
+- Finalize approved designs before frontend implementation.
+Chapter output: AJA Real Estate design system and approved UI/UX screens.
+CHAPTER 04 – Public Website Development
+Objective: Build the public-facing AJA Real Estate corporate website.
+4.1 Homepage Development
+- Develop the main landing page.
+- Add a premium hero section.
+- Display featured properties and ventures.
+- Add company highlights and calls to action.
+- Include contact and enquiry shortcuts.
+4.2 About Us Page
+- Display company background.
+- Explain the company's real estate activities.
+- Present its business approach.
+- Add relevant company photographs.
+- Provide contact and company information.
+4.3 Company Vision and Mission
+- Present the company's vision.
+- Explain its mission and objectives.
+- Display business values and commitments.
+- Create a professional company introduction section.
+4.4 Our Ventures Page
+- Display registered and approved ventures.
+- Provide venture-wise descriptions.
+- Show location and project information.
+- Add property images and gallery links.
+- Connect each venture to its detailed page.
+4.5 Property Listings Page
+- Display available properties.
+- Provide property cards.
+- Show venture name, plot number and price information.
+- Allow users to search and filter properties.
+- Connect property cards to their detail pages.
+4.6 Business Opportunities Page
+- Explain authorized business participation opportunities.
+- Present agent eligibility and registration information.
+- Explain company policies and terms.
+- Avoid misleading income or guaranteed-return claims.
+- Provide a registration enquiry form.
+4.7 Become an Agent Registration Page
+- Collect applicant details.
+- Capture mobile number and email.
+- Provide registration information.
+- Submit applications for admin review.
+- Generate a member account only after authorized approval.
+4.8 Contact Us and Enquiry Page
+- Display company contact details.
+- Create enquiry submission forms.
+- Capture customer requirements.
+- Store enquiries in the backend.
+- Provide confirmation messages.
+4.9 Footer, SEO and Website Navigation
+- Add website-wide footer navigation.
+- Configure page titles and meta descriptions.
+- Implement sitemap and robots.txt.
+- Add social media links.
+- Optimize page performance and accessibility.
+Chapter output: Complete responsive public website.
+CHAPTER 05 – Property Discovery and Venture Presentation
+Objective: Allow customers to explore real estate ventures and available properties.
+5.1 Venture Listing Interface
+- Display all published ventures.
+- Show venture names and locations.
+- Provide project photographs.
+- Display venture status.
+- Allow filtering by location and status.
+5.2 Venture Details Page
+- Display the complete project description.
+- Show land area and plot inventory.
+- Present venture location and nearby facilities.
+- Display approved project documents where appropriate.
+- Provide an enquiry option.
+5.3 Property Search Functionality
+- Search by plot number.
+- Search by venture name.
+- Search by location.
+- Search by property type.
+- Display relevant matching results.
+5.4 Location-Based Property Filtering
+- Filter properties by district and city.
+- Display project locations on maps.
+- Allow nearby-location searches.
+- Show location information on property details.
+5.5 Budget and Price Filtering
+- Provide minimum and maximum price filters.
+- Filter by price per square yard.
+- Filter by property size.
+- Support the five configured rate categories where applicable.
+- Display only verified pricing information.
+5.6 Property Image Gallery
+- Display property photographs.
+- Support multiple images.
+- Create venture-specific galleries.
+- Optimize image loading.
+- Allow administrators to manage gallery content.
+5.7 Plot Layout and Map Display
+- Display the venture layout.
+- Show plot numbers and dimensions.
+- Highlight property availability.
+- Allow users to select a plot.
+- Synchronize layout information with inventory records.
+5.8 Property Availability Indicators
+- Identify available properties.
+- Identify reserved properties.
+- Identify sold properties.
+- Identify blocked properties.
+- Prevent public booking of unavailable inventory.
+5.9 Property Enquiry and Lead Generation
+- Collect customer enquiry details.
+- Associate enquiries with selected properties.
+- Save enquiry source and timestamp.
+- Notify authorized management.
+- Create a CRM lead record.
+Chapter output: Property discovery and venture presentation system.
+PHASE II – AUTHENTICATION, USERS AND MANAGEMENT HIERARCHY
+CHAPTER 06 – User Registration and Authentication
+Objective: Develop a secure account creation and authentication system for all user categories.
+6.1 User Registration
+- Provide separate registration workflows for agents, managers and customers.
+- Collect name, mobile, email and required profile information.
+- Validate all mandatory fields.
+- Submit new accounts for approval where required.
+- Prevent unauthorized account creation.
+6.2 Unique Member ID Generation
+- Generate a unique member ID for every approved member.
+- Use a structured ID such as AJA000001.
+- Prevent duplicate member IDs.
+- Maintain member ID generation history.
+- Link member IDs with all sales and commission records.
+6.3 Mobile Number Verification
+- Validate mobile number format.
+- Send OTP using an authorized SMS provider.
+- Verify OTP before account activation.
+- Apply OTP expiration and attempt limits.
+- Record mobile verification status.
+6.4 Email Verification
+- Send account verification emails.
+- Generate secure verification links.
+- Validate verification tokens.
+- Expire previously used tokens.
+- Store email verification status.
+6.5 Login and Logout
+- Provide member ID, mobile or email login.
+- Validate credentials.
+- Create authenticated sessions.
+- Support secure logout.
+- Record login activity.
+6.6 Password Reset and Recovery
+- Provide forgot-password functionality.
+- Send password recovery OTP or secure links.
+- Validate recovery requests.
+- Allow secure password replacement.
+- Revoke affected sessions after password changes.
+6.7 JWT Authentication
+- Generate access tokens after successful login.
+- Include user identity and permitted role claims.
+- Verify tokens in protected API requests.
+- Reject expired or invalid tokens.
+- Avoid exposing sensitive account information in tokens.
+6.8 Refresh Token and Session Management
+- Implement refresh-token rotation.
+- Store refresh tokens securely.
+- Support session expiration.
+- Allow users to revoke sessions.
+- Detect suspicious authentication activity.
+6.9 Authentication Security and Testing
+- Test valid and invalid login scenarios.
+- Test password hashing and verification.
+- Test token expiration.
+- Test OTP expiration and reuse.
+- Verify protection against brute-force attempts.
+Chapter output: Secure registration, login and session management.
+CHAPTER 07 – User Profile and Member Management
+Objective: Maintain complete profiles for all company members.
+7.1 Member Profile Creation
+- Create a member profile after account approval.
+- Associate the profile with a unique member ID.
+- Record joining date and current cadre.
+- Assign an authorized reporting manager.
+- Maintain account activation status.
+7.2 Personal Information Management
+- Store full name and date of birth where required.
+- Record gender only where operationally necessary.
+- Store residential address.
+- Allow authorized profile updates.
+- Maintain profile change history.
+7.3 Contact Information Management
+- Store mobile number and email.
+- Verify contact information.
+- Allow authorized contact updates.
+- Prevent duplicate verified contact details where required.
+- Maintain previous contact history.
+7.4 Profile Photograph Upload
+- Support profile image uploads.
+- Validate image format and size.
+- Store images securely using Cloudinary.
+- Generate image preview.
+- Allow authorized image replacement.
+7.5 KYC Document Upload
+- Collect required identity documents.
+- Validate file format and size.
+- Store documents securely.
+- Allow authorized verification.
+- Record pending, verified or rejected status.
+7.6 Bank Account Details
+- Collect beneficiary name and bank information.
+- Store account and IFSC details securely.
+- Mask sensitive account numbers in interfaces.
+- Verify bank details before payout activation.
+- Maintain bank account change history.
+7.7 Member Joining Date and Status
+- Record membership creation and approval dates.
+- Track active, inactive and suspended status.
+- Store account suspension reasons.
+- Track membership duration.
+- Prevent suspended members from initiating unauthorized transactions.
+7.8 Member Profile Editing
+- Allow members to edit permitted information.
+- Require approval for sensitive changes.
+- Prevent unauthorized role and cadre changes.
+- Validate all submitted information.
+- Maintain an audit trail.
+7.9 Member History and Activity Tracking
+- Track login activity.
+- Record profile changes.
+- Record reporting manager changes.
+- Display sales and booking history.
+- Provide authorized member activity reports.
+Chapter output: Complete member profile and administration module.
+CHAPTER 08 – Role-Based Access Control
+Objective: Control what each user can see, create, update, approve and delete.
+8.1 Admin Role Management
+- Create administrative accounts.
+- Assign specific administrative responsibilities.
+- Control access to financial and operational modules.
+- Define administrative approval rights.
+- Record administrative activities.
+8.2 Chairman Role Management
+- Provide access to business-wide reports.
+- View venture and inventory performance.
+- Monitor management operations.
+- Review financial summaries.
+- Prevent Chairman Club from receiving commission allocations.
+8.3 Senior Management Permissions
+- View assigned managers and their performance.
+- Monitor team sales and bookings.
+- Review operational reports.
+- Access authorized approval workflows.
+- Restrict access to unrelated organizational records.
+8.4 Manager Permissions
+- Manage assigned agents.
+- View team customer enquiries.
+- Monitor sales and bookings.
+- Review assigned team performance.
+- Submit authorized requests to senior management.
+8.5 Marketing Manager Permissions
+- Manage personal customer enquiries.
+- Register leads.
+- Initiate property bookings.
+- View personal sales and commission.
+- Monitor personal performance and eligible promotions.
+8.6 Agent Permissions
+- View assigned customer information.
+- Submit customer enquiries.
+- Track property bookings.
+- View authorized commission statements.
+- Access permitted team information.
+8.7 Customer Permissions
+- View public properties and ventures.
+- Access their own bookings.
+- View their own verified payments.
+- Download authorized receipts and documents.
+- Update permitted personal information.
+8.8 Protected Routes and API Authorization
+- Create protected React routes.
+- Validate roles on the backend.
+- Check record ownership before returning data.
+- Restrict unauthorized financial actions.
+- Prevent users from bypassing frontend restrictions through direct API requests.
+8.9 Role-Based Security Testing
+- Test each role's permitted actions.
+- Attempt unauthorized access.
+- Test manager and agent data isolation.
+- Verify admin approval permissions.
+- Document security test results.
+Chapter output: Complete role and permission management.
+CHAPTER 09 – Organizational Hierarchy Management
+Objective: Develop the AJA Real Estate organizational and sponsor network.
+9.1 Chairman Management
+- Create the chairman's organizational profile.
+- Associate the chairman with company-level administration.
+- Provide business-wide reporting access.
+- Display the management structure.
+- Configure Chairman Club status separately from commission eligibility.
+9.2 Senior Management Allocation
+- Register senior management members.
+- Assign authorized managers under senior management.
+- Track their reporting relationships.
+- Display assigned team performance.
+- Maintain assignment history.
+9.3 Manager Registration and Allocation
+- Register new managers.
+- Assign them to senior management.
+- Allocate agents under authorized managers.
+- Track team member counts.
+- Record management transfers.
+9.4 Marketing Manager Registration
+- Create marketing manager profiles.
+- Assign unique member IDs.
+- Configure the MM cadre.
+- Associate the member with the correct reporting manager.
+- Enable authorized sales and booking features.
+9.5 Agent Assignment
+- Add agents under approved managers.
+- Maintain agent reporting relationships.
+- Track assigned team members.
+- Support authorized reassignment.
+- Preserve previous manager information.
+9.6 Sponsor ID and Reporting Manager Mapping
+- Store sponsor ID and reporting manager ID.
+- Validate the sponsor relationship.
+- Prevent circular hierarchy relationships.
+- Record the complete reporting path.
+- Preserve hierarchy snapshots for historical sales.
+9.7 Direct and Indirect Downline Tracking
+- Identify direct reports.
+- Identify indirect reports.
+- Display organizational depth.
+- Calculate team membership counts.
+- Restrict network visibility based on role.
+9.8 Organizational Tree Visualization
+- Create an interactive hierarchy tree.
+- Display member names, IDs and cadre.
+- Expand and collapse teams.
+- Filter by cadre and status.
+- Show authorized reporting relationships.
+9.9 Hierarchy Transfer and History Management
+- Allow authorized manager transfers.
+- Require approval for sensitive hierarchy changes.
+- Maintain old and new reporting relationships.
+- Record effective dates.
+- Ensure historical commission chains are not silently changed.
+Chapter output: Interactive organizational hierarchy and reporting system.
+CHAPTER 10 – Admin, Chairman and Member Dashboards
+Objective: Build separate dashboards for each authorized user category.
+10.1 Chairman Dashboard
+- Display total business ventures.
+- Display total plots and inventory.
+- Show booking and sales statistics.
+- Display collection and commission liability summaries.
+- Provide company-wide analytical reports.
+10.2 Senior Management Dashboard
+- Display assigned managers.
+- Display total team members.
+- Track assigned venture sales.
+- Show manager-wise performance.
+- Provide operational summaries.
+10.3 Manager Dashboard
+- Display assigned agents.
+- Show new customer leads.
+- Track bookings and site visits.
+- Display team sales.
+- Show performance progress.
+10.4 Marketing Manager Dashboard
+- Display personal customer enquiries.
+- Show personal bookings.
+- Display verified sales.
+- Show applicable cadre and commission.
+- Track eligible promotion progress.
+10.5 Agent Dashboard
+- Display personal profile.
+- Show assigned customers.
+- Track enquiries and follow-ups.
+- Display authorized earnings information.
+- Show booking history.
+10.6 Customer Dashboard
+- Display customer profile.
+- Show booked properties.
+- Display payment history.
+- Provide receipts and agreement documents.
+- Display property booking status.
+10.7 KPI Cards and Business Statistics
+- Create total sales cards.
+- Create total booking cards.
+- Create collection summary cards.
+- Create agent and venture count cards.
+- Display pending approval counts.
+10.8 Dashboard Charts and Analytics
+- Create monthly sales charts.
+- Display booking trends.
+- Compare venture performance.
+- Display agent performance rankings.
+- Create commission distribution charts.
+10.9 Dashboard Access and Data Validation
+- Connect dashboards to authenticated APIs.
+- Filter data by user permissions.
+- Validate dashboard totals against database records.
+- Implement loading and error states.
+- Prevent unauthorized data exposure.
+Chapter output: Fully functional role-specific dashboards.
+PHASE III – VENTURE, PROPERTY AND SALES MANAGEMENT
+CHAPTER 11 – Real Estate Venture Management
+Objective: Register and manage all AJA Real Estate projects.
+11.1 Venture Registration
+- Provide an admin venture creation form.
+- Collect venture name and description.
+- Record developer and owner information.
+- Validate mandatory project fields.
+- Generate a unique venture ID.
+11.2 Venture Identification Number
+- Generate unique IDs such as AJA-VEN-0001.
+- Prevent duplicate venture IDs.
+- Associate properties with their venture.
+- Maintain venture identification history.
+- Support venture search by ID.
+11.3 Venture Name and Description
+- Record project name.
+- Add project descriptions.
+- Define venture category.
+- Add project highlights.
+- Display published information on the website.
+11.4 Venture Location and Address
+- Store complete postal address.
+- Record district and state.
+- Save map coordinates.
+- Display location on an interactive map.
+- Support location-based filtering.
+11.5 Developer and Owner Details
+- Record developer information.
+- Store authorized owner information.
+- Maintain contact details.
+- Associate ownership documentation.
+- Restrict confidential information to authorized roles.
+11.6 Venture Images and Gallery
+- Upload venture photographs.
+- Support multiple images.
+- Organize images into galleries.
+- Compress and optimize images.
+- Allow admin image replacement and removal.
+11.7 Venture Legal Documentation
+- Upload approved ownership documents.
+- Store relevant land and approval records.
+- Maintain document verification status.
+- Record expiry dates where applicable.
+- Restrict document access.
+11.8 RERA Registration Information and Verification
+- Record applicable RERA registration number.
+- Store registration certificate.
+- Record project registration status.
+- Provide verification fields and review history.
+- Prevent publication where mandatory approvals are missing.
+11.9 Venture Approval and Status Management
+- Define draft, pending approval, approved and rejected states.
+- Allow authorized users to approve ventures.
+- Publish approved ventures.
+- Suspend ventures when required.
+- Maintain status change history.
+Chapter output: Venture registration and administration system.
+CHAPTER 12 – Plot and Property Inventory Management
+Objective: Maintain accurate property and plot inventory.
+12.1 Plot Registration
+- Add new plots under a venture.
+- Collect plot number and dimensions.
+- Associate plots with venture IDs.
+- Validate mandatory property details.
+- Save plot creation history.
+12.2 Unique Plot Number Generation
+- Generate or validate plot numbers.
+- Prevent duplicate numbers within the same venture.
+- Associate each plot with a unique property ID.
+- Support plot searches.
+- Maintain historical plot identifiers.
+12.3 Plot Dimensions and Measurements
+- Store length and width.
+- Support square feet and square yards.
+- Record measurement units.
+- Validate dimensions.
+- Display measurements in property details.
+12.4 Square Yard Calculation
+- Calculate square footage from dimensions.
+- Convert square feet into square yards.
+- Support manually verified area values.
+- Maintain rounding rules.
+- Display calculated and approved plot area.
+12.5 Plot Pricing Configuration
+- Configure venture-wise prices.
+- Support the five rate columns.
+- Store price per square yard.
+- Calculate plot value.
+- Maintain price revision history.
+12.6 Available Plot Management
+- Display available plots.
+- Allow authorized plot reservation.
+- Prevent conflicting bookings.
+- Filter available properties.
+- Update inventory after confirmed transactions.
+12.7 Reserved Plot Management
+- Display reservation details.
+- Store reservation date.
+- Associate customer and agent.
+- Apply reservation expiry rules.
+- Release expired reservations after authorization.
+12.8 Sold and Blocked Plot Management
+- Mark plots sold after required sales verification.
+- Block plots for authorized reasons.
+- Prevent unavailable plots from being booked.
+- Record cancellation and reopening events.
+- Maintain inventory audit history.
+12.9 Inventory Reports and History
+- Display total plots.
+- Show available and reserved plots.
+- Display sold and blocked properties.
+- Compare inventory across ventures.
+- Generate downloadable reports.
+Chapter output: Complete property inventory management.
+CHAPTER 13 – Interactive Venture Layout and Plot Map
+Objective: Build a visual property layout where users can select individual plots.
+13.1 Venture Layout Upload
+- Allow admin to upload approved layout files.
+- Support image and suitable vector formats.
+- Associate layouts with ventures.
+- Maintain layout versions.
+- Validate uploaded files.
+13.2 Plot Boundary Identification
+- Define individual plot boundaries.
+- Assign plot IDs to boundary shapes.
+- Store polygon coordinates.
+- Validate overlapping plot boundaries.
+- Associate boundaries with inventory records.
+13.3 Interactive Plot Mapping
+- Render the layout in the browser.
+- Allow zooming and panning.
+- Display individual plots.
+- Support desktop and mobile interactions.
+- Load plot availability from the backend.
+13.4 Available Plot Colour Identification
+- Display available plots in green.
+- Show a clear availability label.
+- Allow users to select available plots.
+- Update the map when inventory changes.
+- Prevent selection after the plot becomes unavailable.
+13.5 Reserved Plot Colour Identification
+- Display reserved plots in yellow.
+- Show reservation status.
+- Display authorized reservation information.
+- Support reservation expiry updates.
+- Prevent unauthorized booking attempts.
+13.6 Sold Plot Colour Identification
+- Display sold plots in red.
+- Show sold status.
+- Restrict booking actions.
+- Preserve sold property information.
+- Update the map after verified sale completion.
+13.7 Plot Number and Area Display
+- Display plot number.
+- Show plot dimensions.
+- Display area in square yards.
+- Show applicable price.
+- Provide a detailed property information panel.
+13.8 Plot Selection and Customer Enquiry
+- Allow users to select an available plot.
+- Display plot information.
+- Collect customer enquiries.
+- Send selected property information to CRM.
+- Prevent duplicate reservations.
+13.9 Live Layout Synchronization
+- Synchronize map data with inventory status.
+- Refresh after booking updates.
+- Use WebSockets or controlled polling if real-time updates are required.
+- Handle simultaneous plot selection.
+- Test layout and inventory consistency.
+Chapter output: Interactive plot selection and availability map.
+CHAPTER 14 – Customer Relationship Management (CRM)
+Objective: Build a centralized system for managing prospective buyers and customer relationships.
+14.1 Customer Registration
+- Create customer records.
+- Collect full name, mobile number and email.
+- Capture residential address.
+- Generate unique customer IDs.
+- Validate duplicate customer information.
+14.2 Customer Profile Management
+- Display customer personal information.
+- Store property preferences.
+- Maintain budget information.
+- Record preferred venture and location.
+- Allow authorized profile updates.
+14.3 Website Enquiry Management
+- Capture enquiries from website forms.
+- Record enquiry source and date.
+- Associate enquiries with properties.
+- Generate unique enquiry IDs.
+- Notify authorized administrators.
+14.4 Lead Generation
+- Create leads manually.
+- Import authorized lead records.
+- Capture referral and campaign sources.
+- Classify leads by interest.
+- Track lead creation and ownership.
+14.5 Lead Assignment to Agents
+- Assign leads to agents.
+- Allocate leads through authorized managers.
+- Prevent unauthorized reassignment.
+- Track lead assignment history.
+- Notify the assigned member.
+14.6 Customer Follow-Up Management
+- Schedule follow-up activities.
+- Record call and meeting details.
+- Set reminders.
+- Track follow-up completion.
+- Display overdue activities.
+14.7 Site Visit Scheduling
+- Schedule customer site visits.
+- Select venture and plot.
+- Assign responsible agent.
+- Record visit date and status.
+- Capture visit feedback.
+14.8 Lead Conversion Tracking
+- Track new, contacted, interested and qualified leads.
+- Convert qualified leads into booking opportunities.
+- Record unsuccessful lead reasons.
+- Measure agent conversion rates.
+- Maintain conversion history.
+14.9 Customer History and Reports
+- Display customer enquiry history.
+- Show follow-ups and site visits.
+- Display bookings and payment history.
+- Generate customer-wise reports.
+- Allow authorized data exports.
+Chapter output: Complete customer CRM and lead management.
+CHAPTER 15 – Property Booking and Sales Management
+Objective: Implement a complete property booking and sales workflow.
+15.1 Plot Booking Creation
+- Select venture and available plot.
+- Select an existing customer.
+- Assign the selling agent.
+- Calculate property value.
+- Create a booking request.
+15.2 Customer and Agent Assignment
+- Associate the booking with the customer.
+- Record the selling agent's member ID.
+- Capture the manager and sponsor chain.
+- Validate agent account status.
+- Preserve the transaction hierarchy snapshot.
+15.3 Booking Reference Number Generation
+- Generate unique booking numbers.
+- Use a structured ID such as AJA-BKG-000001.
+- Prevent duplicate booking references.
+- Link booking numbers to payment records.
+- Display booking references in receipts.
+15.4 Booking Advance Management
+- Record advance amount.
+- Validate minimum booking requirements.
+- Record payment reference.
+- Track payment verification.
+- Update booking status after approval.
+15.5 Agreement Amount Management
+- Record the approved agreement value.
+- Store rate per square yard.
+- Record total plot area.
+- Calculate the property amount.
+- Maintain agreement revision history.
+15.6 Booking Confirmation
+- Verify plot availability.
+- Verify customer and payment information.
+- Obtain required approval.
+- Generate booking confirmation.
+- Update inventory status.
+15.7 Booking Cancellation
+- Accept authorized cancellation requests.
+- Record cancellation reason.
+- Calculate refund obligations.
+- Reverse applicable commission entries.
+- Release inventory only after authorization.
+15.8 Sales Verification and Approval
+- Verify property sale information.
+- Validate customer and booking records.
+- Verify payments and documentation.
+- Approve or reject sales.
+- Generate an auditable sales record.
+15.9 Booking and Sales Reports
+- Display total bookings.
+- Show confirmed and cancelled bookings.
+- Display venture-wise sales.
+- Show agent-wise sales.
+- Export booking reports.
+Chapter output: Booking and sales management system.
+CHAPTER 16 – Customer Payment and Installment Management
+Objective: Maintain complete and verifiable customer payment records.
+16.1 Payment Record Creation
+- Create payment entries against bookings.
+- Generate unique payment IDs.
+- Record customer and property references.
+- Store payment dates.
+- Maintain transaction history.
+16.2 Booking Advance Payment
+- Record booking advance.
+- Verify the amount received.
+- Link payment to booking.
+- Generate payment receipts.
+- Update outstanding balance.
+16.3 Installment Configuration
+- Create installment schedules.
+- Define installment amounts and due dates.
+- Track paid and unpaid installments.
+- Send payment reminders.
+- Allow authorized schedule revisions.
+16.4 Partial Payment Management
+- Record partial customer payments.
+- Calculate the remaining balance.
+- Associate payments with installments.
+- Update payment status.
+- Calculate commission only on eligible verified collections.
+16.5 Payment Method Management
+- Support bank transfer.
+- Support UPI.
+- Support approved online payment methods.
+- Record permitted cash transactions with receipts.
+- Maintain payment method references.
+16.6 Bank and UPI Transaction Reference
+- Capture transaction reference numbers.
+- Store payment proof.
+- Verify the transaction.
+- Detect duplicate references.
+- Maintain reconciliation information.
+16.7 Payment Verification and Approval
+- Provide an admin payment verification queue.
+- Review payment evidence.
+- Approve or reject payment records.
+- Record verification user and timestamp.
+- Prevent unverified payments from generating commission.
+16.8 Payment Receipts and Invoices
+- Generate unique receipt numbers.
+- Display customer and booking information.
+- Include amount and payment method.
+- Generate PDF receipts.
+- Maintain downloadable receipt history.
+16.9 Payment History and Outstanding Reports
+- Display customer payment history.
+- Calculate outstanding amounts.
+- Show overdue installments.
+- Generate customer-wise payment reports.
+- Provide venture-wise collection summaries.
+Chapter output: Customer payment and installment management.
+CHAPTER 17 – Cadre and Commission Rate Configuration
+Objective: Implement the exact AJA Real Estate cadre structure and five commission columns.
+17.1 Marketing Manager Cadre Configuration
+- Define MM as the starting sales cadre.
+- Configure the cumulative commission entitlement at 50%.
+- Display the five rate columns.
+- Calculate the seller's base commission.
+- Associate commission eligibility with approved sales.
+17.2 Senior Marketing Manager Configuration
+- Define SMM cumulative entitlement at 60%.
+- Calculate the 10-percentage-point differential above MM.
+- Display the commission for each rate column.
+- Configure eligibility status.
+- Maintain effective dates for commission rules.
+17.3 Deputy General Manager Configuration
+- Define DGM cumulative entitlement at 70%.
+- Calculate the incremental 10% above SMM.
+- Support missing-cadre calculations.
+- Display DGM commission statements.
+- Maintain cadre history.
+17.4 General Manager Configuration
+- Define GM cumulative entitlement at 80%.
+- Calculate the incremental 10% above DGM.
+- Display all five commission values.
+- Maintain effective commission rates.
+- Support authorized cadre changes.
+17.5 Chief General Manager Configuration
+- Define CGM cumulative entitlement at 85%.
+- Calculate the incremental 5% above GM.
+- Display the five rate columns.
+- Maintain cadre eligibility.
+- Track CGM commission history.
+17.6 Deputy Executive Director Configuration
+- Define DED cumulative entitlement at 90%.
+- Calculate the incremental 5% above CGM.
+- Configure eligible upline distribution.
+- Maintain effective dates.
+- Display individual statements.
+17.7 Executive Director Configuration
+- Define ED cumulative entitlement at 95%.
+- Calculate the incremental 5% above DED.
+- Display rate-wise commission amounts.
+- Maintain commission records.
+- Support approved cadre changes.
+17.8 Senior Executive Director Configuration
+- Define Sr ED cumulative entitlement at 100%.
+- Calculate the final 5% above ED.
+- Complete the eligible commission distribution.
+- Prevent total distribution from exceeding 100%.
+- Maintain commission history.
+17.9 Chairman Club Configuration and Commission Exclusion
+- Define CC as a separate designation.
+- Allow authorized Chairman Club membership.
+- Display the CC designation in hierarchy.
+- Exclude CC from all commission allocations.
+- Ensure CC never receives an incremental commission gap.
+Chapter output: Configurable AJA cadre and commission rate management.
+17.10 Commission configuration reference
+The following table is the business reference used by the calculation engine.
+Cadre	Cumulative %	₹2,000	₹1,800	₹1,500	₹1,200	₹1,000
+MM	50%	1,000	900	750	600	500
+SMM	60%	1,200	1,080	900	720	600
+DGM	70%	1,400	1,260	1,050	840	700
+GM	80%	1,600	1,440	1,200	960	800
+CGM	85%	1,700	1,530	1,275	1,020	850
+DED	90%	1,800	1,620	1,350	1,080	900
+ED	95%	1,900	1,710	1,425	1,140	950
+Sr ED	100%	2,000	1,800	1,500	1,200	1,000
+CC	0%	0	0	0	0	0
+Amounts are cumulative entitlements per square yard, not separate payouts to every upline.
+CHAPTER 18 – Differential Commission Calculation Engine
+Objective: Automatically calculate and distribute commission based on the selling agent's cadre and eligible upline hierarchy.
+18.1 Five Commission Rate Columns
+- Configure ₹2,000 per square yard.
+- Configure ₹1,800 per square yard.
+- Configure ₹1,500 per square yard.
+- Configure ₹1,200 per square yard.
+- Configure ₹1,000 per square yard.
+- Associate the selected rate with the relevant venture or booking.
+- Prevent unauthorized rate changes after financial calculation.
+18.2 Commission Pool Calculation
+- Retrieve approved plot area.
+- Retrieve applicable commission rate.
+- Calculate the commission pool.
+- Store the original calculation inputs.
+- Validate the pool before distribution.
+Formula:
+\[
+\text{Pool}=\text{Plot Area}\times\text{Commission Rate}
+\]
+18.3 Selling Agent Commission Calculation
+- Identify the direct selling agent.
+- Retrieve the agent's approved cadre.
+- Apply the cadre's cumulative entitlement.
+- Calculate the direct seller amount.
+- Record the commission entry.
+18.4 Upline Differential Percentage Calculation
+- Retrieve the eligible reporting chain.
+- Sort members by actual reporting order.
+- Calculate the difference between successive cumulative entitlements.
+- Assign the difference to the eligible upline.
+- Prevent total entitlement from exceeding 100%.
+Formula:
+\[
+\text{Upline Commission}=
+\frac{(\text{Current Cadre \%}-\text{Previous Cadre \%})\times\text{Pool}}{100}
+\]
+18.5 Missing Cadre Gap Distribution
+- Identify missing cadres in the reporting chain.
+- Skip unavailable cadres.
+- Allocate the accumulated percentage gap to the next eligible higher cadre.
+- Continue until the highest eligible cadre.
+- Leave any unallocated balance with the company.
+18.6 Same-Rank and Duplicate-Rank Handling
+- Identify repeated cadre percentages.
+- Apply the approved same-rank policy.
+- Do not pay the same percentage gap twice.
+- Maintain the actual sponsor chain.
+- Record skipped members and calculation explanations.
+18.7 Chairman Club Commission Exclusion
+- Detect Chairman Club designation.
+- Exclude it from payout calculations.
+- Do not assign unallocated commission to CC.
+- Maintain its management reporting access separately.
+- Test every possible reporting-chain configuration.
+18.8 Partial Payment Commission Calculation
+- Calculate commission against verified eligible collections.
+- Apply the selected rate and cadre distribution.
+- Record each payment's commission allocation.
+- Prevent duplicate commission on the same collection.
+- Reconcile cumulative commission against final eligible amounts.
+18.9 Commission Reconciliation and Validation
+- Verify direct seller allocation.
+- Verify all eligible upline allocations.
+- Verify company-retained balance.
+- Confirm distribution never exceeds the pool.
+- Generate an auditable commission calculation statement.
+Chapter output: Automated, transaction-linked differential commission engine.
+CHAPTER 19 – Commission Approval and Wallet Management
+Objective: Create a transparent commission approval and member earnings system.
+19.1 Commission Statement Generation
+- Generate commission statements for each booking.
+- Display selling agent details.
+- Show each eligible upline.
+- Display cadre percentage and incremental amount.
+- Provide downloadable statements.
+19.2 Pending Commission Management
+- Store calculated commissions as pending.
+- Display pending commission in admin dashboard.
+- Associate commission with payment references.
+- Track approval status.
+- Prevent pending commission from being withdrawn.
+19.3 Commission Verification
+- Verify booking information.
+- Verify payment collections.
+- Check the member hierarchy.
+- Validate the applicable commission rule.
+- Identify incorrect or duplicate calculations.
+19.4 Admin Commission Approval
+- Provide commission approval queues.
+- Allow authorized administrators to approve or reject.
+- Require rejection reasons.
+- Record approval timestamps.
+- Preserve approval history.
+19.5 Member Wallet Creation
+- Create a wallet for each eligible member.
+- Maintain available balance.
+- Maintain pending balance.
+- Maintain reserved payout balance.
+- Display wallet summaries.
+19.6 Wallet Credit and Debit Ledger
+- Record commission credits.
+- Record authorized payout debits.
+- Record adjustments and reversals.
+- Maintain transaction references.
+- Calculate balances from ledger entries.
+19.7 Commission Adjustment and Reversal
+- Support corrections for incorrect calculations.
+- Reverse commission linked to cancelled or refunded sales.
+- Require authorized approval.
+- Create corresponding ledger entries.
+- Preserve the original financial history.
+19.8 Withdrawal Request Management
+- Allow members to request withdrawals.
+- Validate available balance.
+- Check verified bank details.
+- Reserve requested funds.
+- Submit withdrawal requests for approval.
+19.9 Wallet Statements and Payout History
+- Display credit and debit transactions.
+- Show commission-wise earnings.
+- Display payout references.
+- Generate monthly statements.
+- Provide downloadable financial records.
+Chapter output: Commission approval and wallet management system.
+CHAPTER 20 – Financial Accounting and Payout Management
+Objective: Maintain financial records and reconcile company collections, commissions and payouts.
+20.1 Total Sales Revenue Calculation
+- Calculate total confirmed sales value.
+- Display venture-wise sales.
+- Display monthly sales.
+- Compare actual sales with targets.
+- Separate bookings from completed sales.
+20.2 Customer Collection Tracking
+- Calculate verified customer collections.
+- Track outstanding payments.
+- Display installment collections.
+- Reconcile payment records.
+- Generate collection reports.
+20.3 Commission Liability Calculation
+- Calculate total pending commission.
+- Calculate approved but unpaid commission.
+- Display commission by cadre.
+- Display commission by booking.
+- Reconcile commission liability with the ledger.
+20.4 Member Payout Processing
+- Review withdrawal requests.
+- Verify member bank information.
+- Approve or reject payouts.
+- Record transfer reference.
+- Update wallet balances after successful settlement.
+20.5 Bank Transfer Reconciliation
+- Store payout transaction references.
+- Match bank payment records.
+- Identify failed transfers.
+- Track unresolved transactions.
+- Maintain settlement reports.
+20.6 Refund and Cancellation Accounting
+- Calculate approved customer refunds.
+- Record refund payments.
+- Reverse related commission obligations.
+- Reconcile property inventory.
+- Maintain cancellation financial history.
+20.7 TDS and Applicable Tax Records
+- Store applicable tax deduction details.
+- Configure rates only after professional tax review.
+- Record tax deductions against payouts.
+- Generate tax-related statements.
+- Maintain supporting financial documentation.
+20.8 Profit and Loss Reporting
+- Calculate recorded business income.
+- Record operating expenses.
+- Display commission expenditure.
+- Calculate accounting profit or loss.
+- Separate actual profit from gross property sales.
+20.9 Financial Statements and Audit Reports
+- Generate income and expense reports.
+- Prepare payment reconciliation reports.
+- Display commission statements.
+- Export financial data.
+- Maintain audit trails for financial changes.
+Chapter output: Financial accounting and payout management.
+PHASE V – TEAM DEVELOPMENT, PROMOTIONS AND ANALYTICS
+CHAPTER 21 – Agent Team Building and Network Management
+Objective: Provide management tools for agent relationships and organizational growth.
+21.1 Agent Sponsor Registration
+- Record the sponsor member ID.
+- Validate the sponsor's account.
+- Associate new agents with the approved reporting chain.
+- Prevent invalid sponsor assignments.
+- Maintain registration references.
+21.2 Direct Member Management
+- Display directly assigned agents.
+- Show member joining dates.
+- Display cadre and status.
+- Allow authorized member management.
+- Maintain direct team reports.
+21.3 Team Member Allocation
+- Assign members to managers.
+- Validate organizational permissions.
+- Support approved transfers.
+- Prevent duplicate reporting assignments.
+- Maintain allocation history.
+21.4 Direct and Indirect Team Tracking
+- Calculate direct member counts.
+- Calculate indirect member counts.
+- Display organizational depth.
+- Track active and inactive members.
+- Separate membership statistics from sales achievements.
+21.5 Downline Network Visualization
+- Create a tree-style network view.
+- Display sponsor relationships.
+- Show cadre information.
+- Provide expandable member groups.
+- Restrict sensitive information according to user permissions.
+21.6 Manager-Wise Team Management
+- Display manager-wise agents.
+- Compare assigned team sizes.
+- Display team sales performance.
+- Monitor team activity.
+- Provide manager-level reports.
+21.7 Team Sales Tracking
+- Associate sales with actual selling agents.
+- Aggregate team sales.
+- Display venture-wise performance.
+- Prevent duplicate sales counting.
+- Maintain historical team sales records.
+21.8 Team Member Performance
+- Display agent performance.
+- Track verified bookings.
+- Monitor collection performance.
+- Show target achievements.
+- Identify members requiring operational support.
+21.9 Team Growth Reports
+- Display member registrations.
+- Show active membership changes.
+- Compare team size over time.
+- Display authorized team transfers.
+- Generate management reports.
+Chapter output: Agent team and organizational network management.
+CHAPTER 22 – Promotion and Rank Upgrade Management
+Objective: Automate rank eligibility according to approved business criteria.
+22.1 Promotion Policy Configuration
+- Define all available cadre levels.
+- Configure promotion requirements.
+- Define qualifying periods.
+- Establish verification requirements.
+- Allow authorized policy updates.
+22.2 Marketing Manager to SMM Promotion
+- Track qualifying plot sales.
+- Count eligible completed plot transactions.
+- Verify three-plot requirement.
+- Submit promotion for approval.
+- Update cadre after authorized approval.
+22.3 SMM to DGM Promotion
+- Identify eligible MM members.
+- Count qualifying members according to the approved direct-team rule.
+- Verify three-MM requirement.
+- Generate promotion eligibility.
+- Record approval history.
+22.4 DGM to GM Promotion
+- Identify eligible SMM members.
+- Verify three-SMM requirement.
+- Check member activity and eligibility.
+- Submit promotion request.
+- Update the approved cadre.
+22.5 GM to CGM Promotion
+- Identify eligible GM members.
+- Verify two-GM requirement.
+- Check qualifying team records.
+- Submit approval request.
+- Record promotion date.
+22.6 CGM to DED Promotion
+- Identify eligible CGM members.
+- Verify two-CGM requirement.
+- Validate qualifying members.
+- Generate promotion request.
+- Maintain promotion history.
+22.7 DED to ED Promotion
+- Identify eligible DED members.
+- Verify two-DED requirement.
+- Check active and approved member status.
+- Submit promotion for approval.
+- Record the new cadre.
+22.8 ED to Sr ED Promotion
+- Identify an eligible ED member.
+- Verify the one-ED requirement.
+- Check the applicable reporting relationship.
+- Submit the promotion request.
+- Update the cadre after approval.
+22.9 Sr ED to Chairman Club Eligibility and Admin Approval
+- Identify eligible Sr ED members.
+- Verify the one-Sr-ED requirement.
+- Validate all promotion evidence.
+- Submit for authorized Chairman approval.
+- Assign CC designation without commission entitlement.
+Chapter output: Promotion eligibility and approval system.
+CHAPTER 23 – Performance and Target Management
+Objective: Monitor individual and organizational business performance.
+23.1 Monthly Sales Target Configuration
+- Create monthly sales targets.
+- Configure venture-wise targets.
+- Assign targets to agents and managers.
+- Maintain target start and end dates.
+- Track target revisions.
+23.2 Quarterly Sales Target Configuration
+- Define quarterly sales periods.
+- Aggregate monthly performance.
+- Configure quarterly targets.
+- Compare target and actual results.
+- Generate quarterly reports.
+23.3 Annual Sales Target Configuration
+- Create annual business targets.
+- Assign annual targets to management.
+- Track cumulative sales.
+- Compare year-over-year results.
+- Generate annual performance statements.
+23.4 Individual Agent Target Tracking
+- Display assigned agent targets.
+- Track verified individual sales.
+- Calculate target achievement.
+- Show remaining target amounts.
+- Generate individual performance reports.
+23.5 Manager-Wise Target Tracking
+- Display assigned team targets.
+- Aggregate eligible agent sales.
+- Compare team performance.
+- Identify achievement gaps.
+- Generate manager-wise reports.
+23.6 Team-Wise Performance Calculation
+- Aggregate qualifying team sales.
+- Calculate verified collections.
+- Compare team targets.
+- Exclude duplicate or reversed transactions.
+- Maintain historical team performance.
+23.7 Target Achievement Percentage
+- Calculate achievement percentage.
+- Display progress indicators.
+- Classify performance levels.
+- Apply approved rounding rules.
+- Maintain calculation history.
+23.8 Performance Slab Eligibility
+- Evaluate qualifying sales performance.
+- Check applicable slab period.
+- Identify eligible commission rates.
+- Apply approved commission policies.
+- Prevent unauthorized slab upgrades.
+23.9 Performance History and Comparison
+- Compare monthly performance.
+- Display quarterly growth.
+- Compare annual achievements.
+- Generate trend charts.
+- Export performance records.
+Chapter output: Target and performance management system.
+CHAPTER 24 – Incentives, Rewards and Recognition
+Objective: Manage company-approved rewards for genuine business performance.
+24.1 Incentive Policy Configuration
+- Define eligible incentive categories.
+- Configure sales-related conditions.
+- Define qualifying periods.
+- Set approval requirements.
+- Maintain policy versions.
+24.2 Sales Achievement Recognition
+- Identify approved sales milestones.
+- Generate achievement records.
+- Display qualifying transactions.
+- Validate eligibility.
+- Maintain recognition history.
+24.3 Monthly Performance Rewards
+- Evaluate monthly achievements.
+- Identify eligible members.
+- Calculate approved reward amounts.
+- Submit rewards for review.
+- Record approved distributions.
+24.4 Quarterly Performance Rewards
+- Aggregate quarterly sales.
+- Verify qualifying performance.
+- Calculate applicable rewards.
+- Obtain authorized approval.
+- Generate quarterly reward statements.
+24.5 Annual Performance Rewards
+- Evaluate annual achievements.
+- Compare annual targets.
+- Verify approved sales.
+- Calculate applicable rewards.
+- Record annual reward distributions.
+24.6 Top Agent Recognition
+- Identify top-performing agents.
+- Rank based on verified business metrics.
+- Display achievement information.
+- Publish approved recognition.
+- Maintain historical rankings.
+24.7 Top Manager Recognition
+- Evaluate manager-level performance.
+- Compare verified team sales.
+- Track team performance improvements.
+- Display approved rankings.
+- Generate management reports.
+24.8 Reward Approval and Distribution
+- Submit rewards for approval.
+- Verify eligible members.
+- Record reward amounts.
+- Distribute approved rewards.
+- Maintain financial references.
+24.9 Incentive History and Reports
+- Display member reward history.
+- Show reward expenditure.
+- Compare incentive periods.
+- Generate financial summaries.
+- Export incentive reports.
+Chapter output: Incentive and recognition management system.
+CHAPTER 25 – Business Intelligence and Analytics Dashboard
+Objective: Provide business intelligence for company management.
+25.1 Total Venture Analytics
+- Display total registered ventures.
+- Compare active and inactive ventures.
+- Show venture-wise performance.
+- Display venture launch dates.
+- Generate venture reports.
+25.2 Total Plot and Inventory Analytics
+- Display total plots.
+- Compare available and reserved plots.
+- Show sold and blocked inventory.
+- Calculate inventory utilization.
+- Generate inventory charts.
+25.3 Total Booking Analytics
+- Display total booking requests.
+- Show confirmed and cancelled bookings.
+- Compare booking periods.
+- Display venture-wise booking counts.
+- Track booking conversion.
+25.4 Sales Revenue Analytics
+- Display verified sales value.
+- Compare monthly and annual sales.
+- Show venture-wise revenue.
+- Track agent-wise sales.
+- Display sales growth trends.
+25.5 Customer Collection Analytics
+- Display verified customer collections.
+- Show outstanding balances.
+- Compare installment collections.
+- Track payment trends.
+- Generate collection reports.
+25.6 Agent Performance Analytics
+- Rank agents by verified sales.
+- Display agent-wise bookings.
+- Show customer conversion.
+- Compare target achievement.
+- Display approved commission.
+25.7 Manager and Team Analytics
+- Display manager-wise sales.
+- Compare team performance.
+- Show active team members.
+- Track team targets.
+- Generate team comparison reports.
+25.8 Commission Distribution Analytics
+- Display direct seller commission.
+- Display upline commission distribution.
+- Compare cadre-wise payouts.
+- Show pending and approved commission.
+- Verify commission pool reconciliation.
+25.9 Monthly, Quarterly and Annual Reports
+- Provide reporting period filters.
+- Generate summary reports.
+- Export Excel and PDF reports.
+- Display historical comparisons.
+- Restrict financial reports by role.
+Chapter output: Complete business intelligence dashboard.
+PHASE VI – ADVANCED FEATURES, SECURITY AND DEPLOYMENT
+CHAPTER 26 – Notifications and Communication Management
+Objective: Create a centralized communication system for company administrators, management, agents and customers.
+26.1 In-App Notification System
+- Create a centralized notification service.
+- Display notifications in user dashboards.
+- Show unread notification counts.
+- Support read and unread status.
+- Maintain notification history.
+26.2 New Member Registration Notifications
+- Notify administrators about new applications.
+- Notify managers about assigned members.
+- Send registration approval messages.
+- Notify applicants about rejected applications.
+- Record notification delivery status.
+26.3 Customer Booking Notifications
+- Notify customers after booking submission.
+- Inform assigned agents about new bookings.
+- Notify managers about team bookings.
+- Send booking approval messages.
+- Notify users about booking cancellations.
+26.4 Payment Confirmation Notifications
+- Notify customers when payments are verified.
+- Send payment receipt notifications.
+- Inform agents about eligible collections.
+- Notify administrators about payment failures.
+- Send installment reminders.
+26.5 Commission Notifications
+- Notify members when commission is calculated.
+- Inform members about pending approval.
+- Send commission approval notifications.
+- Notify members about wallet credits.
+- Inform members about commission reversals.
+26.6 Promotion and Rank Notifications
+- Notify members about promotion eligibility.
+- Send promotion request confirmations.
+- Inform users about approval or rejection.
+- Notify management about pending promotions.
+- Display updated cadre information.
+26.7 Payout Status Notifications
+- Confirm withdrawal requests.
+- Notify members about payout approval.
+- Send successful payout notifications.
+- Inform users about rejected payouts.
+- Provide payout transaction references.
+26.8 Email and SMS Integration
+- Configure email provider credentials.
+- Implement transactional email templates.
+- Integrate authorized SMS gateways.
+- Send OTP and account alerts.
+- Maintain delivery status and retry logs.
+26.9 WhatsApp Business API Integration
+- Configure an approved WhatsApp Business provider.
+- Create approved message templates.
+- Send booking and payment notifications.
+- Send permitted customer follow-up messages.
+- Record delivery status and communication consent.
+Chapter output: Centralized multi-channel notification system.
+CHAPTER 27 – Admin Control Panel and System Configuration
+Objective: Provide the company with complete administrative control over business operations.
+27.1 Admin User Management
+- Create administrative users.
+- Assign administrative responsibilities.
+- Activate and deactivate accounts.
+- Manage administrative profiles.
+- Track administrative activities.
+27.2 Role and Permission Configuration
+- Create role definitions.
+- Configure module-level permissions.
+- Assign create, read, update and approve permissions.
+- Restrict financial access.
+- Maintain permission change history.
+27.3 Venture and Property Configuration
+- Create and edit ventures.
+- Manage property inventory.
+- Configure plot pricing.
+- Approve venture publication.
+- Control property availability.
+27.4 Cadre and Commission Configuration
+- Configure all cadre percentages.
+- Maintain five commission columns.
+- Configure differential calculation rules.
+- Manage commission effective dates.
+- Require approval for financial policy changes.
+27.5 Promotion Rule Configuration
+- Configure promotion requirements.
+- Define qualifying member counts.
+- Set promotion periods.
+- Configure approval authority.
+- Maintain previous promotion policies.
+27.6 Booking and Payment Approval
+- Review booking requests.
+- Verify customer documents.
+- Approve property reservations.
+- Verify customer payments.
+- Handle cancellation requests.
+27.7 Commission and Payout Approval
+- Review commission calculations.
+- Verify eligible hierarchy.
+- Approve commission entries.
+- Process payout requests.
+- Reconcile financial transactions.
+27.8 Website Content Management
+- Edit homepage content.
+- Manage venture descriptions.
+- Upload property images.
+- Publish announcements.
+- Update company contact information.
+27.9 Global Settings and System Monitoring
+- Configure company settings.
+- Manage environment-specific configurations.
+- Monitor application health.
+- Review API and server errors.
+- Monitor background jobs and database status.
+Chapter output: Complete admin control panel.
+CHAPTER 28 – Legal Documentation and Compliance Management
+Objective: Maintain property, company, agent and customer documentation securely.
+28.1 Company Registration Documents
+- Upload company incorporation documents.
+- Store business registration details.
+- Maintain authorized signatory information.
+- Track document versions.
+- Restrict confidential document access.
+28.2 Venture Ownership Documentation
+- Store ownership records.
+- Upload relevant land documents.
+- Associate documents with ventures.
+- Track verification status.
+- Maintain document history.
+28.3 Applicable RERA Registration Details
+- Record applicable project registration numbers.
+- Store registration certificates.
+- Record verification status.
+- Track validity and applicable disclosures.
+- Prevent unauthorized claims of project registration.
+28.4 Property Approval Documents
+- Store approved layout plans.
+- Upload applicable local authority permissions.
+- Record property-specific approvals.
+- Track document verification.
+- Display approved public documents where permitted.
+28.5 Agent Registration and KYC
+- Collect required agent identification.
+- Store KYC documents securely.
+- Verify agent details.
+- Maintain applicable registration information.
+- Record verification results.
+28.6 Customer Booking Agreements
+- Generate booking documentation.
+- Store customer agreements.
+- Associate agreements with plot and booking IDs.
+- Record signing status.
+- Maintain document versions.
+28.7 Payment Receipts and Financial Documents
+- Generate payment receipts.
+- Store approved financial documents.
+- Associate receipts with transactions.
+- Maintain download history.
+- Restrict unauthorized access.
+28.8 Privacy Policy and Terms and Conditions
+- Create privacy policy pages.
+- Define platform terms.
+- Explain data collection and usage.
+- Obtain necessary consent.
+- Maintain policy version history.
+28.9 Legal Verification History and Audit Records
+- Record document verification activities.
+- Track verification users.
+- Maintain rejection reasons.
+- Preserve document audit history.
+- Generate compliance reports.
+Chapter output: Secure legal documentation and compliance management.
+CHAPTER 29 – Application Security, Testing and Quality Assurance
+Objective: Ensure the complete application is accurate, secure and reliable.
+29.1 Frontend Functional Testing
+- Test homepage navigation.
+- Test registration and login screens.
+- Test property search and filters.
+- Test dashboards and forms.
+- Verify desktop and mobile responsiveness.
+29.2 Backend API Testing
+- Test all REST API endpoints.
+- Verify HTTP response codes.
+- Test invalid request data.
+- Validate authentication middleware.
+- Test error handling.
+29.3 MongoDB Database Testing
+- Test document creation and updates.
+- Verify required fields.
+- Test unique indexes.
+- Validate collection relationships.
+- Test database backup and restoration.
+29.4 Authentication and Authorization Testing
+- Test successful and failed login.
+- Verify password security.
+- Test token expiration.
+- Test role-based access.
+- Verify unauthorized requests are rejected.
+29.5 Hierarchy Permission Testing
+- Test Chairman access.
+- Test Senior Management access.
+- Test Manager access.
+- Test Agent access.
+- Verify users cannot access unrelated team records.
+29.6 Commission Calculation Testing
+- Test all five rate columns.
+- Verify every cadre percentage.
+- Test missing-cadre distribution.
+- Test same-rank handling.
+- Verify Chairman Club receives zero commission.
+- Verify total allocations never exceed the commission pool.
+29.7 Booking and Payment Validation
+- Test concurrent plot booking.
+- Test partial payments.
+- Verify payment references.
+- Test payment cancellation.
+- Validate commission calculations against verified collections.
+29.8 Security and Vulnerability Testing
+- Test input validation.
+- Test injection vulnerabilities.
+- Test file upload restrictions.
+- Test rate limiting.
+- Verify secure session handling and sensitive data protection.
+29.9 User Acceptance Testing and Bug Fixing
+- Conduct testing with authorized users.
+- Verify real business workflows.
+- Collect feedback.
+- Resolve critical issues.
+- Obtain final business acceptance.
+Chapter output: Tested and validated software application.
+CHAPTER 30 – Production Deployment and Maintenance
+Objective: Launch the AJA Real Estate platform and establish ongoing maintenance procedures.
+30.1 Domain Registration and Configuration
+- Register or configure the official domain.
+- Configure DNS records.
+- Connect the domain to the frontend hosting service.
+- Configure backend API subdomain if needed.
+- Verify domain connectivity.
+30.2 Frontend Deployment
+- Prepare the production React build.
+- Configure Vercel hosting.
+- Set frontend environment variables.
+- Connect the Git repository.
+- Verify production routing and page loading.
+30.3 Backend Deployment
+- Prepare the Express production server.
+- Configure Render hosting.
+- Set server environment variables.
+- Connect the production repository.
+- Verify API health and server logs.
+30.4 MongoDB Atlas Production Setup
+- Create production database.
+- Configure database credentials.
+- Restrict network access.
+- Configure indexes.
+- Verify database connectivity.
+30.5 Environment Variables and Secret Management
+- Store production secrets securely.
+- Configure database connection strings.
+- Configure JWT secrets.
+- Configure email and SMS credentials.
+- Separate development and production environments.
+30.6 SSL and HTTPS Configuration
+- Enable HTTPS.
+- Configure SSL certificates.
+- Redirect HTTP traffic.
+- Configure secure cookies.
+- Verify browser security.
+30.7 Production Database Backup
+- Configure automated backups.
+- Establish backup retention periods.
+- Test restoration procedures.
+- Protect backup access.
+- Maintain recovery documentation.
+30.8 Monitoring and Performance Optimization
+- Monitor backend uptime.
+- Track API response times.
+- Monitor database performance.
+- Optimize images and frontend bundles.
+- Record production errors and incidents.
+30.9 Maintenance, Updates and Future Enhancements
+- Fix reported bugs.
+- Release security updates.
+- Improve application performance.
+- Add approved new features.
+- Maintain documentation and version history.
+Chapter output: Production-ready, deployed and maintainable AJA Real Estate website.
+4. Final MERN Stack module integration
+All 30 chapters must be integrated into one application with shared authentication, database and business services.
+Main application	Modules
+Public Website	03, 04, 05
+Authentication	06, 07, 08
+Management	09, 10, 21, 22
+Real Estate Operations	11, 12, 13, 14, 15
+Financial Management	16, 17, 18, 19, 20
+Analytics	23, 24, 25
+Communication	26
+Administration	27, 28
+Quality & Deployment	29, 30
+5. Development schedule
+Development phase	Chapters	Estimated duration
+Business and website foundation	01–05	3 weeks
+Authentication and hierarchy	06–10	3 weeks
+Property and booking operations	11–15	4 weeks
+Financial and commission engine	16–20	4 weeks
+Promotions and analytics	21–25	4 weeks
+Security and deployment	26–30	4–6 weeks
+Total	30	22–24 weeks
+These estimates assume an experienced development team and finalized business rules.
+6. Important implementation rules
+The following rules must be treated as system-wide requirements:
+1. Every member must have a unique member ID.
+2. Every booking must be connected to a customer, property and selling agent.
+3. Every commission calculation must use the applicable five-column rate.
+4. Differential commission must be calculated using the eligible reporting hierarchy.
+5. Chairman Club must receive zero commission.
+6. Missing cadres must not cause commission gaps to be lost when a higher eligible cadre exists.
+7. Commission must be linked to verified customer collections.
+8. Historical commission calculations must retain their original rules and hierarchy.
+9. Promotions must require verification and authorized approval.
+10. Financial records must be auditable and must never be silently overwritten.
+The commission and promotion policies should also receive legal review before production activation.
+7. Project development starting point
+AJA Real Estate – Implementation tracker
+Completed development phases
+0/6
+[ ] Phase I – Business and Website Foundation
+Chapters 01–05
+[ ] Phase II – Authentication and Hierarchy
+Chapters 06–10
+[ ] Phase III – Venture and Property Management
+Chapters 11–15
+[ ] Phase IV – Commission and Financial Management
+Chapters 16–20
+[ ] Phase V – Promotions and Analytics
+Chapters 21–25
+[ ] Phase VI – Security and Deployment
+Chapters 26–30
+My recommended next step: Start implementing Chapters 01–05 as a working React website, then connect the Express backend and MongoDB. Build the financial engine only after the booking, hierarchy and payment modules are working correctly.
+
+This 30-chapter specification is the master blueprint for the complete AJA Real Estate MERN Stack project.

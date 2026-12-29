@@ -1,0 +1,6 @@
+# Placeholder robots.txt for AJA Real Estate (Chapter 4.8)
+# Replace https://example.com with the verified production domain before launch.
+User-agent: *
+Allow: /
+
+Sitemap: https://example.com/sitemap.xml

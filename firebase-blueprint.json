@@ -1,0 +1,499 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private authenticated user profile document isolated per UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Trusted marker document granting executive admin oversight.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "Workspace": {
+      "title": "AJA Workspace",
+      "description": "Owner-scoped cloud workspace holding governance settings and channel readiness flags.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "activeRoleLabel": {
+          "type": "string",
+          "enum": ["CHAIRMAN", "SENIOR_MANAGEMENT", "MANAGER", "AGENT", "CUSTOMER"]
+        },
+        "ccCommissionPercent": {
+          "type": "number",
+          "description": "Always locked to 0 for Chairman Club compliance."
+        },
+        "emailEnabled": {
+          "type": "boolean"
+        },
+        "smsEnabled": {
+          "type": "boolean"
+        },
+        "whatsappConsent": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "activeRoleLabel", "ccCommissionPercent", "emailEnabled", "smsEnabled", "whatsappConsent", "createdAt", "updatedAt"]
+    },
+    "VentureRecord": {
+      "title": "Venture Record",
+      "description": "RERA-registered real estate venture stored inside a workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ventureCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "district": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "reraNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "totalAcres": {
+          "type": "number"
+        },
+        "pricePerSqYd": {
+          "type": "number"
+        },
+        "defaultRateColumn": {
+          "type": "number",
+          "enum": [2000, 1800, 1500, 1200, 1000]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "PRE_LAUNCH", "COMPLETED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "ventureCode", "name", "location", "district", "reraNumber", "totalAcres", "pricePerSqYd", "defaultRateColumn", "status", "createdAt", "updatedAt"]
+    },
+    "LeadRecord": {
+      "title": "CRM Lead Record",
+      "description": "Customer enquiry or advisor application stored privately inside a workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "leadId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "ventureId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plotNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "budget": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["WEBSITE", "3D_MASTERPLAN", "REFERRAL", "AGENT_APPLICATION"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "CONTACTED", "SITE_VISIT", "CONVERTED", "LOST"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "leadId", "customerName", "mobile", "ventureId", "budget", "source", "status", "createdAt", "updatedAt"]
+    },
+    "BookingRecord": {
+      "title": "Booking Record",
+      "description": "Atomic plot reservation and sale record with sponsor hierarchy snapshot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ventureId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plotNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "agentMemberId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaSqYd": {
+          "type": "number"
+        },
+        "rateColumn": {
+          "type": "number",
+          "enum": [2000, 1800, 1500, 1200, 1000]
+        },
+        "agreementAmount": {
+          "type": "number"
+        },
+        "collectedAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["CONFIRMED", "PENDING_APPROVAL", "CANCELLED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookingId", "ventureId", "plotNumber", "customerName", "agentMemberId", "areaSqYd", "rateColumn", "agreementAmount", "collectedAmount", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "Payment Record",
+      "description": "Customer remittance verified before triggering differential commissions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "paymentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["BANK_TRANSFER", "UPI", "CHEQUE", "CASH"]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "VERIFIED", "REJECTED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "paymentId", "bookingId", "customerName", "amount", "method", "reference", "status", "createdAt", "updatedAt"]
+    },
+    "CommissionRecord": {
+      "title": "Commission Entry",
+      "description": "Differential commission entry enforcing CC 0% exclusion.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "commissionId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "paymentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientMemberId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "rank": {
+          "type": "string",
+          "enum": ["MM", "SMM", "DGM", "GM", "CGM", "DED", "ED", "SRED"]
+        },
+        "differentialPercent": {
+          "type": "number"
+        },
+        "commissionAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REVERSED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "commissionId", "bookingId", "paymentId", "recipientMemberId", "recipientName", "rank", "differentialPercent", "commissionAmount", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLogRecord": {
+      "title": "Audit Log Record",
+      "description": "Append-only operational audit record inside a workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "entityRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "action", "entityRef", "details", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile keyed by Firebase Auth UID."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin marker registry."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Owner-scoped AJA Real Estate cloud workspace root document."
+    },
+    "/workspaces/{workspaceId}/ventures/{ventureId}": {
+      "schema": { "$ref": "#/entities/VentureRecord" },
+      "description": "Cloud-synced RERA venture catalogue documents."
+    },
+    "/workspaces/{workspaceId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/LeadRecord" },
+      "description": "Cloud-synced CRM leads and agent applications."
+    },
+    "/workspaces/{workspaceId}/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRecord" },
+      "description": "Cloud-synced plot booking records."
+    },
+    "/workspaces/{workspaceId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Cloud-synced payment verification ledger entries."
+    },
+    "/workspaces/{workspaceId}/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/CommissionRecord" },
+      "description": "Cloud-synced differential commission entries (CC excluded)."
+    },
+    "/workspaces/{workspaceId}/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Immutable append-only workspace audit log."
+    }
+  }
+}
