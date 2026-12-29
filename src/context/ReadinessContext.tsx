@@ -1,4 +1,13 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { UserRole } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import { getRuntimeFirebaseConfig } from '../lib/firebaseConfig';
 import {
   AiAdvisoryCapabilitySpec,
@@ -30,6 +39,51 @@ import {
 
 const STORAGE_KEY = 'aja_readiness_v1';
 
+export const READINESS_BLOCKED_SUBCOLLECTIONS = [
+  'securityAuditRuns',
+  'qaRegressionRuns',
+  'aiGuardrailPolicies',
+  'backupManifests',
+  'releaseChecklists',
+  'maintenanceLogs',
+] as const;
+
+export type ReadinessOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface ReadinessOrgSyncState {
+  mode: ReadinessOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  securityAuditLogCount: number;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_READINESS_ORG_SYNC_STATE: ReadinessOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  securityAuditLogCount: 0,
+  blockedSubcollections: READINESS_BLOCKED_SUBCOLLECTIONS,
+};
+
+export function canApproveReadinessProductionGate(role: UserRole): boolean {
+  return role === 'CHAIRMAN' || role === 'SENIOR_MANAGEMENT';
+}
+
 interface PersistedReadinessState {
   lastBackupAt: string | null;
   lastBackupChecksum: string | null;
@@ -50,6 +104,8 @@ interface ReadinessContextValue {
   lastBackupAt: string | null;
   lastBackupChecksum: string | null;
   signOffNotes: { id: string; author: string; timestamp: string; note: string }[];
+  readinessOrgSyncState: ReadinessOrgSyncState;
+  refreshReadinessOrgWorkspace: () => Promise<void>;
   rerunSecurityAndQaAudit: () => void;
   generateChecksummedBackup: () => WorkspaceBackupPayload | null;
   addSignOffNote: (note: string) => { ok: boolean; error?: string };
@@ -94,15 +150,129 @@ export const ReadinessProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [persisted, setPersisted] = useState<PersistedReadinessState>(() => loadPersistedReadiness());
   const [auditTick, setAuditTick] = useState(0);
+  const [readinessOrgSyncState, setReadinessOrgSyncState] = useState<ReadinessOrgSyncState>(
+    INITIAL_READINESS_ORG_SYNC_STATE
+  );
+  const readinessActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadReadinessOrgWorkspace = useCallback(async (actor: OrgActorContext) => {
+    const wsRes = resolveAuthorizedOrgWorkspace(actor);
+    if (!wsRes.ok || !wsRes.data) {
+      setReadinessOrgSyncState({
+        ...INITIAL_READINESS_ORG_SYNC_STATE,
+        mode: 'RESTRICTED',
+        actorUid: actor.uid,
+        role: actor.resolvedRole.role,
+        error: wsRes.message ?? 'Organization readiness access restricted.',
+      });
+      setPersisted({ lastBackupAt: null, lastBackupChecksum: null, signOffNotes: [] });
+      return;
+    }
+
+    const role = actor.resolvedRole.role;
+    const orgWsId = wsRes.data;
+
+    if (role === 'CUSTOMER' || role === 'AGENT') {
+      setReadinessOrgSyncState({
+        ...INITIAL_READINESS_ORG_SYNC_STATE,
+        mode: 'ORG_FIRESTORE',
+        workspaceId: orgWsId,
+        actorUid: actor.uid,
+        role,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+      });
+      setPersisted({ lastBackupAt: null, lastBackupChecksum: null, signOffNotes: [] });
+      return;
+    }
+
+    setReadinessOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      workspaceId: orgWsId,
+      actorUid: actor.uid,
+      role,
+      syncing: true,
+      offline: false,
+      error: null,
+    }));
+
+    if (role === 'CHAIRMAN') {
+      const secRes = await queryOrgCollection<Record<string, unknown>>(actor, 'securityAuditLogs');
+      if (!secRes.ok) {
+        const isOffline = secRes.code === 'OFFLINE_UNAVAILABLE';
+        setReadinessOrgSyncState((prev) => ({
+          ...prev,
+          mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+          syncing: false,
+          offline: isOffline,
+          error: secRes.message ?? 'Unable to load security audit logs.',
+        }));
+        return;
+      }
+      setReadinessOrgSyncState((prev) => ({
+        ...prev,
+        mode: 'ORG_FIRESTORE',
+        syncing: false,
+        offline: false,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+        securityAuditLogCount: secRes.data?.length ?? 0,
+      }));
+      return;
+    }
+
+    setReadinessOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      syncing: false,
+      offline: false,
+      lastSyncedAt: new Date().toLocaleTimeString(),
+    }));
+  }, []);
+
+  const refreshReadinessOrgWorkspace = useCallback(async () => {
+    if (!readinessActorRef.current) return;
+    await loadReadinessOrgWorkspace(readinessActorRef.current);
+  }, [loadReadinessOrgWorkspace]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        readinessActorRef.current = null;
+        setReadinessOrgSyncState(INITIAL_READINESS_ORG_SYNC_STATE);
+        setPersisted(loadPersistedReadiness());
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        readinessActorRef.current = actor;
+        await loadReadinessOrgWorkspace(actor);
+      } catch (err) {
+        readinessActorRef.current = null;
+        setReadinessOrgSyncState({
+          ...INITIAL_READINESS_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve readiness role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadReadinessOrgWorkspace]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || readinessOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     } catch {
       // Ignore storage quota exceptions
     }
-  }, [persisted]);
+  }, [persisted, readinessOrgSyncState.mode]);
 
   const activeActorName = useMemo(() => {
     const m = members.find((mem) => mem.memberId === activeMemberId);
@@ -253,6 +423,8 @@ export const ReadinessProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastBackupAt: persisted.lastBackupAt,
         lastBackupChecksum: persisted.lastBackupChecksum,
         signOffNotes: persisted.signOffNotes,
+        readinessOrgSyncState,
+        refreshReadinessOrgWorkspace,
         rerunSecurityAndQaAudit,
         generateChecksummedBackup,
         addSignOffNote,

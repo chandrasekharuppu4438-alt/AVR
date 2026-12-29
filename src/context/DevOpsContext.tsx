@@ -1,4 +1,13 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { UserRole } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import { getRuntimeFirebaseConfig } from '../lib/firebaseConfig';
 import {
   AppEnvironment,
@@ -66,6 +75,58 @@ import {
 
 const STORAGE_KEY = 'aja_devops_command_v1';
 
+export const DEVOPS_BLOCKED_SUBCOLLECTIONS = [
+  'environmentSnapshots',
+  'deploymentRecords',
+  'firestoreMigrations',
+  'operationalLogs',
+  'backupJobs',
+  'restoreRequests',
+  'incidents',
+  'releases',
+] as const;
+
+export type DevOpsOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface DevOpsOrgSyncState {
+  mode: DevOpsOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_DEVOPS_ORG_SYNC_STATE: DevOpsOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  blockedSubcollections: DEVOPS_BLOCKED_SUBCOLLECTIONS,
+};
+
+const SECRET_PATTERN = /(BEGIN PRIVATE KEY|sk_live_|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})/;
+
+export function assertNoSecretsInDevOpsPayload(payload: unknown): boolean {
+  const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload ?? '');
+  return !SECRET_PATTERN.test(serialized);
+}
+
+export function canAccessDevOpsCommandCentre(role: UserRole): boolean {
+  return role === 'CHAIRMAN' || role === 'SENIOR_MANAGEMENT' || role === 'MANAGER';
+}
+
 interface PersistedDevOpsState {
   activeEnvironment: AppEnvironment;
   deployments: DeploymentRecord[];
@@ -97,6 +158,8 @@ interface DevOpsContextValue {
   incidents: IncidentRecord[];
   releases: ReleaseRecord[];
   commandCentre: EnterpriseCommandCentreSummary;
+  devOpsOrgSyncState: DevOpsOrgSyncState;
+  refreshDevOpsOrgWorkspace: () => Promise<void>;
   assessDeployment: (params: {
     targetEnvironment: AppEnvironment;
     branch: string;
@@ -265,15 +328,137 @@ export const DevOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   } = useReadinessStore();
 
   const [state, setState] = useState<PersistedDevOpsState>(() => loadPersistedDevOps());
+  const [devOpsOrgSyncState, setDevOpsOrgSyncState] = useState<DevOpsOrgSyncState>(
+    INITIAL_DEVOPS_ORG_SYNC_STATE
+  );
+  const devOpsActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadDevOpsOrgWorkspace = useCallback(async (actor: OrgActorContext) => {
+    const wsRes = resolveAuthorizedOrgWorkspace(actor);
+    if (!wsRes.ok || !wsRes.data) {
+      setDevOpsOrgSyncState({
+        ...INITIAL_DEVOPS_ORG_SYNC_STATE,
+        mode: 'RESTRICTED',
+        actorUid: actor.uid,
+        role: actor.resolvedRole.role,
+        error: wsRes.message ?? 'Organization DevOps access restricted.',
+      });
+      setState({
+        activeEnvironment: 'DEVELOPMENT',
+        deployments: [],
+        migrations: [],
+        operationalLogs: [],
+        backupJobs: [],
+        restoreRequests: [],
+        incidents: [],
+        releases: [],
+      });
+      return;
+    }
+
+    const role = actor.resolvedRole.role;
+    const orgWsId = wsRes.data;
+
+    if (!canAccessDevOpsCommandCentre(role)) {
+      setDevOpsOrgSyncState({
+        ...INITIAL_DEVOPS_ORG_SYNC_STATE,
+        mode: 'ORG_FIRESTORE',
+        workspaceId: orgWsId,
+        actorUid: actor.uid,
+        role,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+      });
+      setState({
+        activeEnvironment: 'DEVELOPMENT',
+        deployments: [],
+        migrations: [],
+        operationalLogs: [],
+        backupJobs: [],
+        restoreRequests: [],
+        incidents: [],
+        releases: [],
+      });
+      return;
+    }
+
+    setDevOpsOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      workspaceId: orgWsId,
+      actorUid: actor.uid,
+      role,
+      syncing: true,
+      offline: false,
+      error: null,
+    }));
+
+    const auditRes = await queryOrgCollection<Record<string, unknown>>(actor, 'auditLogs');
+    if (!auditRes.ok) {
+      const isOffline = auditRes.code === 'OFFLINE_UNAVAILABLE';
+      setDevOpsOrgSyncState((prev) => ({
+        ...prev,
+        mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+        syncing: false,
+        offline: isOffline,
+        error: auditRes.message ?? 'Unable to load organization operational logs.',
+      }));
+      return;
+    }
+
+    setDevOpsOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      syncing: false,
+      offline: false,
+      lastSyncedAt: new Date().toLocaleTimeString(),
+      error: null,
+    }));
+  }, []);
+
+  const refreshDevOpsOrgWorkspace = useCallback(async () => {
+    if (!devOpsActorRef.current) return;
+    await loadDevOpsOrgWorkspace(devOpsActorRef.current);
+  }, [loadDevOpsOrgWorkspace]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        devOpsActorRef.current = null;
+        setDevOpsOrgSyncState(INITIAL_DEVOPS_ORG_SYNC_STATE);
+        setState(loadPersistedDevOps());
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        devOpsActorRef.current = actor;
+        await loadDevOpsOrgWorkspace(actor);
+      } catch (err) {
+        devOpsActorRef.current = null;
+        setDevOpsOrgSyncState({
+          ...INITIAL_DEVOPS_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve DevOps role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadDevOpsOrgWorkspace]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || devOpsOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore storage quota exceptions
     }
-  }, [state]);
+  }, [state, devOpsOrgSyncState.mode]);
 
   const activeActorName = useMemo(() => {
     const m = members.find((mem) => mem.memberId === activeMemberId);
@@ -737,6 +922,8 @@ export const DevOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         incidents: state.incidents,
         releases: state.releases,
         commandCentre,
+        devOpsOrgSyncState,
+        refreshDevOpsOrgWorkspace,
         assessDeployment,
         logDeploymentAttempt,
         registerMigration,

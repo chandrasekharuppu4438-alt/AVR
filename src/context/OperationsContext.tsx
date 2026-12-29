@@ -1,4 +1,14 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { UserRole, Venture } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  mergeCloudAndLocalRecords,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import {
   ContractorAssignment,
   DueDiligenceStatus,
@@ -87,6 +97,102 @@ import {
 
 const OPERATIONS_STORAGE_KEY = 'aja_property_operations_v1';
 
+/**
+ * Extended Chapter 10 subcollections modeled in `operationsFirestoreConfig.ts` that do NOT
+ * yet have `match` blocks in `firestore.rules` (they hit default-deny `allow read, write: if false`).
+ * Explicitly documented as blocked rather than weakening `firestore.rules`.
+ */
+export const OPERATIONS_BLOCKED_SUBCOLLECTIONS = [
+  'projects',
+  'landSites',
+  'siteDocumentAccessLogs',
+  'projectLayouts',
+  'plotMasters',
+  'projectMilestones',
+  'vendors',
+  'contractorAssignments',
+  'procurementRequests',
+  'siteMaterialAssets',
+  'qualityInspections',
+  'maintenanceHandovers',
+] as const;
+
+export type OperationsOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface OperationsOrgSyncState {
+  mode: OperationsOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  conflictIds: string[];
+  localOnlyProjectCount: number;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_OPERATIONS_ORG_SYNC_STATE: OperationsOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  conflictIds: [],
+  localOnlyProjectCount: 0,
+  blockedSubcollections: OPERATIONS_BLOCKED_SUBCOLLECTIONS,
+};
+
+export function canAccessInternalProcurementOrVendor(role: UserRole): boolean {
+  return role === 'CHAIRMAN' || role === 'SENIOR_MANAGEMENT' || role === 'MANAGER';
+}
+
+export function isDuplicatePlotMaster(
+  plots: PlotMasterRecord[],
+  ventureId: string,
+  plotNumber: string
+): boolean {
+  const norm = plotNumber.trim().toUpperCase();
+  return plots.some(
+    (p) => p.ventureId === ventureId && p.plotNumber.trim().toUpperCase() === norm
+  );
+}
+
+export function isDuplicateProjectName(
+  projects: RealEstateProject[],
+  ventureId: string,
+  name: string
+): boolean {
+  const norm = name.trim().toLowerCase();
+  return projects.some(
+    (p) => p.ventureId === ventureId && p.name.trim().toLowerCase() === norm
+  );
+}
+
+export function applyOrgVenturesToOperationsState(
+  localProjects: RealEstateProject[],
+  cloudVentures: Venture[]
+): {
+  conflictIds: string[];
+  localOnlyProjectCount: number;
+} {
+  const cloudVentureIds = cloudVentures.map((v) => ({ id: v.id }));
+  const localProjectVentureIds = localProjects.map((p) => ({ id: p.ventureId }));
+  const merged = mergeCloudAndLocalRecords(cloudVentureIds, localProjectVentureIds, (x) => x.id);
+  return {
+    conflictIds: merged.conflictIds,
+    localOnlyProjectCount: merged.localOnlyIds.length,
+  };
+}
+
 interface PersistedOperationsState {
   projects: RealEstateProject[];
   landSites: LandSiteRecord[];
@@ -152,6 +258,8 @@ export interface OperationsContextValue {
   handoverRecords: HandoverReadinessRecord[];
   auditRecords: OperationsAuditRecord[];
   analyticsSnapshot: OperationsAnalyticsSnapshot | null;
+  operationsOrgSyncState: OperationsOrgSyncState;
+  refreshOperationsOrgWorkspace: () => Promise<void>;
 
   // 10.1
   createProject: (input: {
@@ -427,13 +535,177 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   });
 
+  const [operationsOrgSyncState, setOperationsOrgSyncState] = useState<OperationsOrgSyncState>(
+    INITIAL_OPERATIONS_ORG_SYNC_STATE
+  );
+  const opsActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadOperationsOrgWorkspace = useCallback(
+    async (actor: OrgActorContext) => {
+      const wsRes = resolveAuthorizedOrgWorkspace(actor);
+      if (!wsRes.ok || !wsRes.data) {
+        setOperationsOrgSyncState({
+          ...INITIAL_OPERATIONS_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: actor.uid,
+          role: actor.resolvedRole.role,
+          error: wsRes.message ?? 'Organization operations access restricted.',
+        });
+        setState({
+          projects: [],
+          landSites: [],
+          documentAccessLogs: [],
+          layouts: [],
+          plotMasters: [],
+          milestones: [],
+          vendors: [],
+          contractorAssignments: [],
+          procurementRequests: [],
+          siteMaterialAssets: [],
+          qualityInspections: [],
+          snagDefects: [],
+          maintenanceTickets: [],
+          handoverRecords: [],
+          auditRecords: [],
+        });
+        return;
+      }
+
+      const orgWsId = wsRes.data;
+      const role = actor.resolvedRole.role;
+      setOperationsOrgSyncState((prev) => ({
+        ...prev,
+        mode: 'ORG_FIRESTORE',
+        workspaceId: orgWsId,
+        actorUid: actor.uid,
+        role,
+        syncing: true,
+        offline: false,
+        error: null,
+      }));
+
+      const venturesRes = await queryOrgCollection<Record<string, unknown>>(actor, 'ventures');
+      if (!venturesRes.ok) {
+        const isOffline = venturesRes.code === 'OFFLINE_UNAVAILABLE';
+        setOperationsOrgSyncState((prev) => ({
+          ...prev,
+          mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+          syncing: false,
+          offline: isOffline,
+          error: venturesRes.message ?? 'Unable to load organization ventures.',
+        }));
+        return;
+      }
+
+      const cloudVentures: Venture[] = (venturesRes.data ?? []).map(({ id, data }) => ({
+        id,
+        ventureCode: String(data.ventureCode ?? id),
+        name: String(data.name ?? 'Venture'),
+        location: String(data.location ?? ''),
+        district: String(data.district ?? ''),
+        state: 'Andhra Pradesh',
+        reraNumber: String(data.reraNumber ?? ''),
+        developer: 'AJA Estates & Infra Pvt. Ltd.',
+        totalAcres: Number(data.totalAcres ?? 0),
+        totalPlots: Number(data.totalPlots ?? 0),
+        defaultRateColumn: (Number(data.defaultRateColumn ?? 2000) as Venture['defaultRateColumn']),
+        pricePerSqYd: Number(data.pricePerSqYd ?? 0),
+        launchDate: String(data.launchDate ?? ''),
+        status: (data.status as Venture['status']) ?? 'ACTIVE',
+        tagline: String(data.tagline ?? ''),
+        description: String(data.description ?? ''),
+        highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
+        accentTint: '#C9A45C',
+      }));
+
+      setState((prev) => {
+        const mergeSummary = applyOrgVenturesToOperationsState(prev.projects, cloudVentures);
+        setOperationsOrgSyncState((syncPrev) => ({
+          ...syncPrev,
+          mode: 'ORG_FIRESTORE',
+          syncing: false,
+          offline: false,
+          lastSyncedAt: new Date().toLocaleTimeString(),
+          error: null,
+          conflictIds: mergeSummary.conflictIds,
+          localOnlyProjectCount: mergeSummary.localOnlyProjectCount,
+        }));
+
+        if (role === 'CUSTOMER') {
+          return {
+            ...prev,
+            landSites: [],
+            documentAccessLogs: [],
+            vendors: [],
+            contractorAssignments: [],
+            procurementRequests: [],
+            siteMaterialAssets: [],
+            qualityInspections: [],
+            snagDefects: [],
+            maintenanceTickets: [],
+            handoverRecords: [],
+            auditRecords: [],
+          };
+        }
+        if (!canAccessInternalProcurementOrVendor(role)) {
+          return {
+            ...prev,
+            documentAccessLogs: [],
+            vendors: [],
+            contractorAssignments: [],
+            procurementRequests: [],
+            siteMaterialAssets: [],
+          };
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
+  const refreshOperationsOrgWorkspace = useCallback(async () => {
+    if (!opsActorRef.current) return;
+    await loadOperationsOrgWorkspace(opsActorRef.current);
+  }, [loadOperationsOrgWorkspace]);
+
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        opsActorRef.current = null;
+        setOperationsOrgSyncState(INITIAL_OPERATIONS_ORG_SYNC_STATE);
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        opsActorRef.current = actor;
+        await loadOperationsOrgWorkspace(actor);
+      } catch (err) {
+        opsActorRef.current = null;
+        setOperationsOrgSyncState({
+          ...INITIAL_OPERATIONS_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve organization operations role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadOperationsOrgWorkspace]);
+
+  useEffect(() => {
+    if (operationsOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       localStorage.setItem(OPERATIONS_STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore quota issues
     }
-  }, [state]);
+  }, [state, operationsOrgSyncState.mode]);
 
   const capabilities = useMemo(() => getOperationsCapabilities(activeRole), [activeRole]);
 
@@ -538,6 +810,8 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     handoverRecords: state.handoverRecords,
     auditRecords: state.auditRecords,
     analyticsSnapshot,
+    operationsOrgSyncState,
+    refreshOperationsOrgWorkspace,
 
     // 10.1
     createProject: (input) => {

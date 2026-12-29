@@ -1,5 +1,18 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { Booking, Payment, PlotStatus, UserRole } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  appendOrgClientAuditLog,
+  createOrgBookingDraft,
+  createOrgPaymentClaim,
+  isOrgRoleStaff,
+  mergeCloudAndLocalRecords,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import {
   ApprovalStage,
   BookingApprovalRecord,
@@ -74,6 +87,102 @@ import {
 
 const BOOKING_STORAGE_KEY = 'aja_booking_sales_v1';
 
+/**
+ * Extended Chapter 7 collections modeled in `bookingFirestoreConfig.ts` that do NOT
+ * yet have `match` blocks in `firestore.rules` (they hit default-deny `allow read, write: if false`).
+ * Explicitly documented as blocked rather than weakening `firestore.rules`.
+ */
+export const BOOKING_BLOCKED_SUBCOLLECTIONS = [
+  'propertyReservations',
+  'bookingApprovals',
+  'paymentReceipts',
+  'refundRequests',
+  'bookingDocuments',
+] as const;
+
+export type BookingOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface BookingOrgSyncState {
+  mode: BookingOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  conflictIds: string[];
+  localOnlyBookingCount: number;
+  localOnlyPaymentCount: number;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_BOOKING_ORG_SYNC_STATE: BookingOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  conflictIds: [],
+  localOnlyBookingCount: 0,
+  localOnlyPaymentCount: 0,
+  blockedSubcollections: BOOKING_BLOCKED_SUBCOLLECTIONS,
+};
+
+/**
+ * In organization mode (`ws_aja_org`), `bookings` update/delete and `payments` update/delete
+ * are strictly `if false` in `firestore.rules`. All booking approvals, payment verifications,
+ * receipt reissues, and refund progressions remain backend-only.
+ */
+export function canExecuteClientBookingApprovalOrFinancialMutation(
+  mode: BookingOrgSyncMode
+): boolean {
+  return mode === 'LOCAL_DEMO';
+}
+
+export function isDuplicateBookingRef(bookings: Booking[], bookingRef: string): boolean {
+  return bookings.some((b) => b.bookingId === bookingRef);
+}
+
+export function isDuplicatePaymentRef(payments: Payment[], reference: string): boolean {
+  const norm = reference.trim().toUpperCase();
+  return norm.length > 0 && payments.some((p) => p.reference.trim().toUpperCase() === norm);
+}
+
+export function applyOrgBookingsAndPaymentsToState(params: {
+  localBookingIds: string[];
+  localPaymentIds: string[];
+  cloudBookingIds: string[];
+  cloudPaymentIds: string[];
+}): {
+  conflictIds: string[];
+  localOnlyBookingCount: number;
+  localOnlyPaymentCount: number;
+} {
+  const bMerge = mergeCloudAndLocalRecords(
+    params.cloudBookingIds.map((id) => ({ id })),
+    params.localBookingIds.map((id) => ({ id })),
+    (x) => x.id
+  );
+  const pMerge = mergeCloudAndLocalRecords(
+    params.cloudPaymentIds.map((id) => ({ id })),
+    params.localPaymentIds.map((id) => ({ id })),
+    (x) => x.id
+  );
+  return {
+    conflictIds: Array.from(new Set([...bMerge.conflictIds, ...pMerge.conflictIds])),
+    localOnlyBookingCount: bMerge.localOnlyIds.length,
+    localOnlyPaymentCount: pMerge.localOnlyIds.length,
+  };
+}
+
 interface PersistedBookingState {
   bookingMetaById: Record<string, BookingRecordMeta>;
   reservations: PropertyReservation[];
@@ -112,6 +221,8 @@ interface BookingContextValue {
   audits: BookingAuditRecord[];
   scopedAudits: BookingAuditRecord[];
   plotVersions: Record<string, number>;
+  bookingOrgSyncState: BookingOrgSyncState;
+  refreshBookingOrgWorkspace: () => Promise<void>;
 
   // 7.2 Inventory Reservation
   reservePlot: (input: {
@@ -271,14 +382,146 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
 
   const workspaceId = user?.uid ? `ws-${user.uid.slice(0, 12)}` : 'ws-aja-default';
   const [state, setState] = useState<PersistedBookingState>(() => loadPersistedBookingState());
+  const [bookingOrgSyncState, setBookingOrgSyncState] = useState<BookingOrgSyncState>(
+    INITIAL_BOOKING_ORG_SYNC_STATE
+  );
+  const bookingActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadBookingOrgWorkspace = useCallback(
+    async (actor: OrgActorContext) => {
+      const wsRes = resolveAuthorizedOrgWorkspace(actor);
+      if (!wsRes.ok || !wsRes.data) {
+        setBookingOrgSyncState({
+          ...INITIAL_BOOKING_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: actor.uid,
+          role: actor.resolvedRole.role,
+          error: wsRes.message ?? 'Organization booking access restricted.',
+        });
+        setState({
+          bookingMetaById: {},
+          reservations: [],
+          approvals: [],
+          paymentMetaById: {},
+          receipts: [],
+          cancellations: [],
+          refunds: [],
+          documents: [],
+          audits: [],
+          plotVersions: {},
+        });
+        return;
+      }
+
+      const orgWsId = wsRes.data;
+      setBookingOrgSyncState((prev) => ({
+        ...prev,
+        mode: 'ORG_FIRESTORE',
+        workspaceId: orgWsId,
+        actorUid: actor.uid,
+        role: actor.resolvedRole.role,
+        syncing: true,
+        offline: false,
+        error: null,
+      }));
+
+      const [bookingsRes, paymentsRes] = await Promise.all([
+        queryOrgCollection<Record<string, unknown>>(actor, 'bookings'),
+        queryOrgCollection<Record<string, unknown>>(actor, 'payments'),
+      ]);
+
+      const firstFailure = [bookingsRes, paymentsRes].find((r) => !r.ok);
+      if (firstFailure && !firstFailure.ok) {
+        const isOffline = firstFailure.code === 'OFFLINE_UNAVAILABLE';
+        setBookingOrgSyncState((prev) => ({
+          ...prev,
+          mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+          syncing: false,
+          offline: isOffline,
+          error: firstFailure.message ?? 'Unable to load organization bookings.',
+        }));
+        return;
+      }
+
+      const cloudBookingIds = (bookingsRes.data ?? []).map((d) => String(d.data.bookingId ?? d.id));
+      const cloudPaymentIds = (paymentsRes.data ?? []).map((d) => String(d.data.paymentId ?? d.id));
+
+      setState((prev) => {
+        const mergeSummary = applyOrgBookingsAndPaymentsToState({
+          localBookingIds: Object.keys(prev.bookingMetaById),
+          localPaymentIds: Object.keys(prev.paymentMetaById),
+          cloudBookingIds,
+          cloudPaymentIds,
+        });
+        setBookingOrgSyncState((syncPrev) => ({
+          ...syncPrev,
+          mode: 'ORG_FIRESTORE',
+          syncing: false,
+          offline: false,
+          lastSyncedAt: new Date().toLocaleTimeString(),
+          error: null,
+          conflictIds: mergeSummary.conflictIds,
+          localOnlyBookingCount: mergeSummary.localOnlyBookingCount,
+          localOnlyPaymentCount: mergeSummary.localOnlyPaymentCount,
+        }));
+        const isStaff = isOrgRoleStaff(actor.resolvedRole.role);
+        if (!isStaff) {
+          return {
+            ...prev,
+            approvals: [],
+            audits: [],
+          };
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
+  const refreshBookingOrgWorkspace = useCallback(async () => {
+    if (!bookingActorRef.current) return;
+    await loadBookingOrgWorkspace(bookingActorRef.current);
+  }, [loadBookingOrgWorkspace]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        bookingActorRef.current = null;
+        setBookingOrgSyncState(INITIAL_BOOKING_ORG_SYNC_STATE);
+        setState(loadPersistedBookingState());
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        bookingActorRef.current = actor;
+        await loadBookingOrgWorkspace(actor);
+      } catch (err) {
+        bookingActorRef.current = null;
+        setBookingOrgSyncState({
+          ...INITIAL_BOOKING_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve organization booking role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadBookingOrgWorkspace]);
+
+  useEffect(() => {
+    if (bookingOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore storage quota issues
     }
-  }, [state]);
+  }, [state, bookingOrgSyncState.mode]);
 
   const activeMember = useMemo(
     () => aja.members.find((m) => m.id === aja.activeMemberId),
@@ -789,6 +1032,34 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       reservedByMemberId: bookingRecord.agentMemberId,
     });
 
+    if (
+      bookingOrgSyncState.mode === 'ORG_FIRESTORE' &&
+      bookingActorRef.current &&
+      !input.saveAsDraft
+    ) {
+      const actor = bookingActorRef.current;
+      void createOrgBookingDraft(actor, {
+        ...bookingRecord,
+        collectedAmount: 0,
+        status: 'PENDING_APPROVAL',
+      }).then((res) => {
+        if (!res.ok) {
+          setBookingOrgSyncState((prev) => ({
+            ...prev,
+            error: res.message ?? 'Could not submit booking draft to organization Firestore.',
+          }));
+        } else {
+          void appendOrgClientAuditLog(actor, {
+            id: `aud-${Date.now()}-bkg`,
+            action: 'BOOKING_DRAFT_SUBMITTED',
+            entityRef: bookingRef,
+            details: `Submitted PENDING_APPROVAL booking draft ${bookingRef} for Plot ${plot.plotNumber}.`,
+            actorName,
+          });
+        }
+      });
+    }
+
     appendAudit({
       entityType: 'BOOKING',
       entityId: bookingRef,
@@ -998,6 +1269,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyBookingStage: BookingContextValue['verifyBookingStage'] = (bookingId, notes) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Booking verification and status transitions require a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const check = validateBookingTransition({
@@ -1024,6 +1301,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const managerReviewBooking: BookingContextValue['managerReviewBooking'] = (bookingId, notes) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Manager booking review requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const auth = checkApprovalAuthorization({
@@ -1053,6 +1336,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     approve,
     notes
   ) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Negotiated pricing approval requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const auth = checkApprovalAuthorization({
@@ -1084,6 +1373,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const approveBookingStage: BookingContextValue['approveBookingStage'] = (bookingId, notes) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Booking approval requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const check = validateBookingTransition({
@@ -1110,6 +1405,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const confirmBookingStage: BookingContextValue['confirmBookingStage'] = (bookingId, notes) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Booking confirmation requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const check = validateBookingTransition({
@@ -1138,6 +1439,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const rejectBookingStage: BookingContextValue['rejectBookingStage'] = (bookingId, reason) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Booking rejection requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const caps = getBookingCapabilities(actorRole);
@@ -1173,6 +1480,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     bookingId,
     reason
   ) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Returning a booking for correction requires a trusted backend in organization mode.',
+      };
+    }
     const booking = allBookings.find((b) => b.bookingId === bookingId);
     if (!booking) return { ok: false, error: 'Booking not found.' };
     const caps = getBookingCapabilities(actorRole);
@@ -1268,6 +1581,32 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       ventureName: booking.ventureName,
     };
 
+    if (
+      bookingOrgSyncState.mode === 'ORG_FIRESTORE' &&
+      bookingActorRef.current
+    ) {
+      const actor = bookingActorRef.current;
+      void createOrgPaymentClaim(actor, {
+        ...legacyPayment,
+        status: 'PENDING',
+      }).then((res) => {
+        if (!res.ok) {
+          setBookingOrgSyncState((prev) => ({
+            ...prev,
+            error: res.message ?? 'Could not submit payment claim to organization Firestore.',
+          }));
+        } else {
+          void appendOrgClientAuditLog(actor, {
+            id: `aud-${Date.now()}-pay`,
+            action: 'PAYMENT_CLAIM_SUBMITTED',
+            entityRef: legacyPayment.paymentId,
+            details: `Submitted PENDING payment claim ${legacyPayment.paymentId} against ${booking.bookingId}.`,
+            actorName,
+          });
+        }
+      });
+    }
+
     // Issue a PROVISIONAL acknowledgement (never an official VERIFIED receipt!)
     const provResult = createPaymentReceiptRecord({
       workspaceId,
@@ -1315,6 +1654,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyBookingPayment: BookingContextValue['verifyBookingPayment'] = (input) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Payment verification and receipt issuance are strictly backend-only in organization mode.',
+      };
+    }
     const payment = allPayments.find((p) => p.paymentId === input.paymentId);
     if (!payment) return { ok: false, error: 'Payment record not found.' };
     const booking = allBookings.find((b) => b.bookingId === payment.bookingId);
@@ -1452,6 +1797,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const reissueVerifiedReceipt: BookingContextValue['reissueVerifiedReceipt'] = (input) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Reissuing verified receipts is strictly backend-only in organization mode.',
+      };
+    }
     const original = state.receipts.find((r) => r.id === input.receiptId);
     if (!original) return { ok: false, error: 'Receipt record not found.' };
 
@@ -1535,6 +1886,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const reviewCancellation: BookingContextValue['reviewCancellation'] = (input) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Cancellation approval and refund calculation are strictly backend-only in organization mode.',
+      };
+    }
     const cancellation = state.cancellations.find((c) => c.id === input.cancellationId);
     if (!cancellation) return { ok: false, error: 'Cancellation request not found.' };
     const booking = allBookings.find((b) => b.bookingId === cancellation.bookingId);
@@ -1647,6 +2004,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     cancellationId,
     notes
   ) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Releasing cancelled inventory requires a trusted backend in organization mode.',
+      };
+    }
     const caps = getBookingCapabilities(actorRole);
     if (!caps.canReleaseInventoryAfterCancel) {
       return { ok: false, error: 'Only Chairman or Senior Management can release cancelled inventory.' };
@@ -1697,6 +2060,12 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   };
 
   const progressRefundStatus: BookingContextValue['progressRefundStatus'] = (input) => {
+    if (!canExecuteClientBookingApprovalOrFinancialMutation(bookingOrgSyncState.mode)) {
+      return {
+        ok: false,
+        error: 'Refund progression and payout settlement are strictly backend-only in organization mode.',
+      };
+    }
     const refund = state.refunds.find((r) => r.id === input.refundId);
     if (!refund) return { ok: false, error: 'Refund record not found.' };
     const booking = allBookings.find((b) => b.bookingId === refund.bookingId);
@@ -1793,6 +2162,20 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       details: `Document metadata ${doc.documentRef} (${doc.category} v${doc.version}) registered (binary upload disabled on Firebase Spark; intended private path ${doc.storageObjectPath}).`,
     });
 
+    if (
+      bookingOrgSyncState.mode === 'ORG_FIRESTORE' &&
+      bookingActorRef.current &&
+      isOrgRoleStaff(bookingActorRef.current.resolvedRole.role)
+    ) {
+      void appendOrgClientAuditLog(bookingActorRef.current, {
+        id: `aud-${Date.now()}-doc`,
+        action: 'DOCUMENT_METADATA_REGISTERED',
+        entityRef: doc.documentRef,
+        details: `Registered booking document metadata ${doc.documentRef} (${doc.category}).`,
+        actorName,
+      });
+    }
+
     return { ok: true, data: doc };
   };
 
@@ -1851,6 +2234,8 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
         audits: state.audits,
         scopedAudits,
         plotVersions: state.plotVersions,
+        bookingOrgSyncState,
+        refreshBookingOrgWorkspace,
         reservePlot,
         releaseReservation,
         createBookingWorkflow,

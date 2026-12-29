@@ -13,6 +13,7 @@ import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { PublicWebsite } from './components/public/PublicWebsite';
 import { ToastStack } from './components/shared/ToastStack';
 import { Skeleton } from './components/ui';
+import { getPublicReleaseCapabilities } from './lib/publicReleaseConfig';
 import { AppView, PortalTab } from './types/aja';
 
 const DashboardPortal = lazy(() =>
@@ -42,6 +43,7 @@ function PortalLoadingFallback() {
 }
 
 export default function App() {
+  const capabilities = getPublicReleaseCapabilities();
   const [view, setView] = useState<AppView>('PUBLIC');
   const [portalTab, setPortalTab] = useState<PortalTab>('overview');
 
@@ -50,6 +52,9 @@ export default function App() {
   }, [view]);
 
   const handleOpenPortal = (initialTab: PortalTab = 'overview') => {
+    if (!capabilities.allowPortalAccess) {
+      return;
+    }
     setPortalTab(initialTab);
     setView('PORTAL');
   };
@@ -71,7 +76,7 @@ export default function App() {
                       <GovernanceProvider>
                         <ReadinessProvider>
                           <div className="min-h-screen bg-[var(--aja-bg)] text-[var(--aja-text)] transition-colors">
-                            {view === 'PUBLIC' ? (
+                            {view === 'PUBLIC' || !capabilities.allowPortalAccess ? (
                               <PublicWebsite onOpenPortal={handleOpenPortal} />
                             ) : (
                               <Suspense fallback={<PortalLoadingFallback />}>

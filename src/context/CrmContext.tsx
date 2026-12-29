@@ -1,5 +1,18 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Lead } from '../types/aja';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { Lead, UserRole } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  appendOrgClientAuditLog,
+  createOrgCustomer,
+  isOrgRoleStaff,
+  mergeCloudAndLocalRecords,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+  updateOrgCustomerProfile,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import {
   AgentAvailabilityConfig,
   AllocationMode,
@@ -57,6 +70,155 @@ import { getCrmCapabilities } from '../lib/crm/crmPermissions';
 
 const CRM_STORAGE_KEY = 'aja_crm_state_v1';
 
+/**
+ * Subcollections modeled in Chapter 6 (`crmFirestoreConfig.ts`) that do NOT yet
+ * have `match` blocks in `firestore.rules` (they hit default-deny `allow read, write: if false`).
+ * We explicitly document them as blocked rather than weakening `firestore.rules`.
+ */
+export const CRM_BLOCKED_SUBCOLLECTIONS = [
+  'leadAssignments',
+  'followUps',
+  'siteVisits',
+  'customerInteractions',
+] as const;
+
+export type CrmOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface CrmOrgSyncState {
+  mode: CrmOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  conflictIds: string[];
+  localOnlyCustomerCount: number;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_CRM_ORG_SYNC_STATE: CrmOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  conflictIds: [],
+  localOnlyCustomerCount: 0,
+  blockedSubcollections: CRM_BLOCKED_SUBCOLLECTIONS,
+};
+
+export function canUpdateOrgCustomerInFirestore(mode: CrmOrgSyncMode, role: UserRole): boolean {
+  if (mode === 'LOCAL_DEMO') return true;
+  if (mode !== 'ORG_FIRESTORE') return false;
+  return role === 'CHAIRMAN' || role === 'SENIOR_MANAGEMENT' || role === 'MANAGER';
+}
+
+export function isDuplicateCustomerInCrm(
+  customers: Customer[],
+  candidate: { customerId?: string; mobile: string; email?: string }
+): boolean {
+  const normMobile = normalizePhone(candidate.mobile);
+  const normEmail = normalizeEmail(candidate.email ?? '');
+  return customers.some(
+    (c) =>
+      (candidate.customerId && c.customerId === candidate.customerId) ||
+      (normMobile.length >= 10 && c.normalizedMobile === normMobile) ||
+      (normEmail.length > 0 && c.normalizedEmail === normEmail)
+  );
+}
+
+export function mapOrgDocsToCustomers(
+  rawDocs: Array<{ id: string; data: Record<string, unknown> }>,
+  workspaceId: string
+): Customer[] {
+  return rawDocs.map(({ id, data }) => {
+    const mobile = String(data.mobile ?? '');
+    const email = String(data.email ?? '');
+    const customerId = String(data.customerId ?? id);
+    const createdAt = String(data.createdAt ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+    const updatedAt = String(data.updatedAt ?? '').slice(0, 10) || createdAt;
+    return {
+      id,
+      customerId,
+      workspaceId,
+      fullName: String(data.fullName ?? 'Customer'),
+      mobile,
+      normalizedMobile: normalizePhone(mobile),
+      email,
+      normalizedEmail: normalizeEmail(email),
+      preferredLanguage: 'Telugu / English',
+      city: String(data.city ?? 'Amaravati'),
+      district: String(data.district ?? 'Guntur'),
+      communicationPreference: 'PHONE',
+      requirements: {
+        propertyCategory: 'Residential Villa Plots',
+        preferredLocation: 'Andhra Pradesh',
+        budgetMin: 0,
+        budgetMax: 0,
+        paymentPreference: 'FLEXIBLE',
+        purchasePurpose: 'SELF_USE',
+        purchaseTimeframe: 'EXPLORING',
+      },
+      classification: 'NEW',
+      assignedAgentId: data.assignedAgentUid ? String(data.assignedAgentUid) : null,
+      assignedManagerId: data.managerUid ? String(data.managerUid) : null,
+      linkedLeadIds: [],
+      linkedBookingIds: [],
+      documents: [],
+      consent: {
+        customerId,
+        marketingOptIn: true,
+        phoneAllowed: true,
+        whatsappAllowed: true,
+        smsAllowed: true,
+        emailAllowed: Boolean(email),
+        preferredChannel: 'PHONE',
+        consentCapturedAt: createdAt,
+        consentSource: 'ORG_FIRESTORE',
+        updatedBy: 'Organization Sync',
+        updatedAt,
+      },
+      tags: [],
+      version: 1,
+      archived: false,
+      createdAt,
+      updatedAt,
+    };
+  });
+}
+
+export function applyOrgCustomersToCrmState(
+  prevCrm: PersistedCrmState,
+  cloudCustomers: Customer[]
+): {
+  nextState: PersistedCrmState;
+  conflictIds: string[];
+  localOnlyCustomerCount: number;
+} {
+  const merged = mergeCloudAndLocalRecords(
+    cloudCustomers,
+    prevCrm.customers,
+    (c) => c.customerId
+  );
+  return {
+    nextState: {
+      ...prevCrm,
+      customers: cloudCustomers,
+    },
+    conflictIds: merged.conflictIds,
+    localOnlyCustomerCount: merged.localOnlyIds.length,
+  };
+}
+
 interface PersistedCrmState {
   customers: Customer[];
   leadMetaByLeadId: Record<string, CrmLeadMeta>;
@@ -90,6 +252,8 @@ interface CrmContextValue {
   importJobs: CRMImportJob[];
   slaConfig: CrmSlaConfig;
   customerSelfId: string;
+  crmOrgSyncState: CrmOrgSyncState;
+  refreshCrmOrgWorkspace: () => Promise<void>;
 
   // 6.2 Customer management
   createCustomer: (input: {
@@ -444,6 +608,121 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
   const [crm, setCrm] = useState<PersistedCrmState>(() =>
     loadInitialCrmState(store.leads, store.bookings)
   );
+  const [crmOrgSyncState, setCrmOrgSyncState] = useState<CrmOrgSyncState>(
+    INITIAL_CRM_ORG_SYNC_STATE
+  );
+  const crmActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadCrmOrgWorkspace = useCallback(async (actor: OrgActorContext) => {
+    const wsRes = resolveAuthorizedOrgWorkspace(actor);
+    if (!wsRes.ok || !wsRes.data) {
+      setCrmOrgSyncState({
+        ...INITIAL_CRM_ORG_SYNC_STATE,
+        mode: 'RESTRICTED',
+        actorUid: actor.uid,
+        role: actor.resolvedRole.role,
+        error: wsRes.message ?? 'Organization CRM access restricted.',
+      });
+      setCrm((prev) => ({
+        ...prev,
+        customers: [],
+        leadMetaByLeadId: {},
+        assignments: [],
+        followUps: [],
+        siteVisits: [],
+        interactions: [],
+        auditLogs: [],
+      }));
+      return;
+    }
+
+    const workspaceId = wsRes.data;
+    setCrmOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      workspaceId,
+      actorUid: actor.uid,
+      role: actor.resolvedRole.role,
+      syncing: true,
+      offline: false,
+      error: null,
+    }));
+
+    const custRes = await queryOrgCollection<Record<string, unknown>>(actor, 'customers');
+    if (!custRes.ok) {
+      const isOffline = custRes.code === 'OFFLINE_UNAVAILABLE';
+      setCrmOrgSyncState((prev) => ({
+        ...prev,
+        mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+        syncing: false,
+        offline: isOffline,
+        error: custRes.message ?? 'Unable to load organization customers.',
+      }));
+      return;
+    }
+
+    const cloudCustomers = mapOrgDocsToCustomers(custRes.data ?? [], workspaceId);
+    setCrm((prev) => {
+      const applied = applyOrgCustomersToCrmState(prev, cloudCustomers);
+      const isStaff = isOrgRoleStaff(actor.resolvedRole.role);
+      setCrmOrgSyncState((syncPrev) => ({
+        ...syncPrev,
+        mode: 'ORG_FIRESTORE',
+        syncing: false,
+        offline: false,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+        error: null,
+        conflictIds: applied.conflictIds,
+        localOnlyCustomerCount: applied.localOnlyCustomerCount,
+      }));
+      return isStaff
+        ? applied.nextState
+        : {
+            ...applied.nextState,
+            assignments: [],
+            followUps: [],
+            siteVisits: [],
+            interactions: [],
+            auditLogs: [],
+          };
+    });
+  }, []);
+
+  const refreshCrmOrgWorkspace = useCallback(async () => {
+    if (!crmActorRef.current) return;
+    await loadCrmOrgWorkspace(crmActorRef.current);
+  }, [loadCrmOrgWorkspace]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        crmActorRef.current = null;
+        setCrmOrgSyncState(INITIAL_CRM_ORG_SYNC_STATE);
+        setCrm(loadInitialCrmState(store.leads, store.bookings));
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        crmActorRef.current = actor;
+        await loadCrmOrgWorkspace(actor);
+      } catch (err) {
+        crmActorRef.current = null;
+        setCrmOrgSyncState({
+          ...INITIAL_CRM_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve organization CRM role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadCrmOrgWorkspace, store.leads, store.bookings]);
 
   // Sync any newly created public/cloud leads from AjaStoreContext into CrmContext automatically
   useEffect(() => {
@@ -587,12 +866,13 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
   }, [store.leads, crm.leadMetaByLeadId, user]);
 
   useEffect(() => {
+    if (crmOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       localStorage.setItem(CRM_STORAGE_KEY, JSON.stringify(crm));
     } catch {
       // ignore storage quota errors
     }
-  }, [crm]);
+  }, [crm, crmOrgSyncState.mode]);
 
   const currentActor = useMemo(() => {
     const m = store.members.find((mem) => mem.memberId === store.activeMemberId);
@@ -706,12 +986,19 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
     const firstErr = Object.values(errors)[0];
     if (firstErr) return { ok: false, error: firstErr };
 
+    if (
+      crmOrgSyncState.mode !== 'LOCAL_DEMO' &&
+      isDuplicateCustomerInCrm(crm.customers, { mobile: input.mobile, email: input.email })
+    ) {
+      return { ok: false, error: 'Duplicate customer detected (matching mobile or email already exists).' };
+    }
+
     const nowIso = new Date().toISOString();
     const customerId = `CUST-${String(1001 + crm.customers.length).padStart(4, '0')}`;
     const customer: Customer = {
       id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       customerId,
-      workspaceId: user ? `ws_${user.uid}` : 'ws_local',
+      workspaceId: crmOrgSyncState.workspaceId ?? (user ? `ws_${user.uid}` : 'ws_local'),
       fullName: input.fullName.trim(),
       mobile: input.mobile.trim(),
       normalizedMobile: normalizePhone(input.mobile),
@@ -778,6 +1065,22 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
 
     const audit = makeAudit('CUSTOMER_CREATED', 'CUSTOMER', customerId, undefined, customer.fullName);
 
+    if (crmOrgSyncState.mode === 'ORG_FIRESTORE' && crmActorRef.current) {
+      void createOrgCustomer(crmActorRef.current, {
+        customerId: customer.customerId,
+        fullName: customer.fullName,
+        mobile: customer.mobile,
+        email: customer.email || undefined,
+      }).then((res) => {
+        if (!res.ok) {
+          setCrmOrgSyncState((prev) => ({
+            ...prev,
+            error: res.message ?? 'Could not save customer to organization Firestore.',
+          }));
+        }
+      });
+    }
+
     setCrm((prev) => ({
       ...prev,
       customers: [customer, ...prev.customers],
@@ -793,6 +1096,30 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
     if (!existing) return { ok: false, error: 'Customer profile not found.' };
     if (store.activeRole === 'CUSTOMER' && customerId !== customerSelfId) {
       return { ok: false, error: 'Unauthorized customer profile edit.' };
+    }
+    if (
+      crmOrgSyncState.mode === 'ORG_FIRESTORE' &&
+      !canUpdateOrgCustomerInFirestore(crmOrgSyncState.mode, store.activeRole)
+    ) {
+      return {
+        ok: false,
+        error: `Role ${store.activeRole} is not permitted by Firestore rules to update organization customer profiles.`,
+      };
+    }
+
+    if (crmOrgSyncState.mode === 'ORG_FIRESTORE' && crmActorRef.current) {
+      void updateOrgCustomerProfile(crmActorRef.current, customerId, {
+        fullName: patch.fullName,
+        mobile: patch.mobile,
+        email: patch.email,
+      }).then((res) => {
+        if (!res.ok) {
+          setCrmOrgSyncState((prev) => ({
+            ...prev,
+            error: res.message ?? 'Could not update customer profile in organization Firestore.',
+          }));
+        }
+      });
     }
 
     const updated: Customer = {
@@ -1713,6 +2040,19 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       visit.visitId
     );
     const audit = makeAudit('SITE_VISIT_SCHEDULED', 'SITE_VISIT', visit.visitId, undefined, `${visit.visitDate} ${visit.visitTime} (${visit.status})`);
+    if (
+      crmOrgSyncState.mode === 'ORG_FIRESTORE' &&
+      crmActorRef.current &&
+      isOrgRoleStaff(crmActorRef.current.resolvedRole.role)
+    ) {
+      void appendOrgClientAuditLog(crmActorRef.current, {
+        id: `aud-${Date.now()}-sv`,
+        action: 'SITE_VISIT_SCHEDULED',
+        entityRef: visit.visitId,
+        details: `Scheduled site visit ${visit.visitId} for ${visit.visitDate} ${visit.visitTime}.`,
+        actorName: currentActor.name,
+      });
+    }
 
     setCrm((prev) => ({
       ...prev,
@@ -1980,6 +2320,8 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         importJobs: crm.importJobs,
         slaConfig: crm.slaConfig,
         customerSelfId,
+        crmOrgSyncState,
+        refreshCrmOrgWorkspace,
         createCustomer,
         updateCustomerProfile,
         updateCustomerConsent,

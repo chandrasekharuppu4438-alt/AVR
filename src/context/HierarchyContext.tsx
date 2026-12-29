@@ -1,5 +1,15 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Member, SalesTarget } from '../types/aja';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { CadreRank, Member, SalesTarget, UserRole } from '../types/aja';
+import { auth } from '../lib/firebase';
+import {
+  OrgActorContext,
+  getOwnOrgMemberProfile,
+  mergeCloudAndLocalRecords,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import {
   HierarchyActionResult,
   HierarchyGraphReport,
@@ -45,6 +55,135 @@ import {
 import { paiseToRupees } from '../lib/finance/moneyMath';
 
 const HIERARCHY_STORAGE_KEY = 'aja_agent_network_v1';
+
+/**
+ * Extended Chapter 9 collections modeled in `hierarchyFirestoreConfig.ts` that do NOT
+ * yet have `match` blocks in `firestore.rules` (they hit default-deny `allow read, write: if false`).
+ * Explicitly documented as blocked rather than weakening `firestore.rules`.
+ */
+export const HIERARCHY_BLOCKED_SUBCOLLECTIONS = [
+  'kycReviews',
+  'hierarchyTransfers',
+  'promotionRequests',
+  'salesTargets',
+  'rewardApprovals',
+  'networkComplianceChecks',
+  'hierarchyAuditLogs',
+] as const;
+
+export type HierarchyOrgSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface HierarchyOrgSyncState {
+  mode: HierarchyOrgSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  conflictIds: string[];
+  localOnlyMemberCount: number;
+  blockedSubcollections: readonly string[];
+}
+
+export const INITIAL_HIERARCHY_ORG_SYNC_STATE: HierarchyOrgSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  conflictIds: [],
+  localOnlyMemberCount: 0,
+  blockedSubcollections: HIERARCHY_BLOCKED_SUBCOLLECTIONS,
+};
+
+/**
+ * In organization mode (`ws_aja_org`), `/workspaces/{wsId}/members/{uid}` writes require
+ * `isAdmin() && userId != request.auth.uid`, and all extended hierarchy approval/ledger
+ * subcollections are backend-only. Non-admin or self-targeted membership mutations are blocked.
+ */
+export function canExecuteHierarchyMemberMutation(params: {
+  mode: HierarchyOrgSyncMode;
+  isVerifiedAdmin: boolean;
+  actorUid?: string | null;
+  targetUid?: string | null;
+}): boolean {
+  if (params.mode === 'LOCAL_DEMO') return true;
+  if (params.mode !== 'ORG_FIRESTORE') return false;
+  if (!params.isVerifiedAdmin) return false;
+  if (params.actorUid && params.targetUid && params.actorUid === params.targetUid) return false;
+  return true;
+}
+
+export function isDuplicateOrgMember(
+  members: Member[],
+  candidate: { memberId?: string; email: string; mobile: string }
+): boolean {
+  const normEmail = candidate.email.trim().toLowerCase();
+  const normMobile = candidate.mobile.replace(/\D/g, '').slice(-10);
+  return members.some(
+    (m) =>
+      (candidate.memberId && m.memberId === candidate.memberId) ||
+      (normEmail.length > 0 && m.email.trim().toLowerCase() === normEmail) ||
+      (normMobile.length === 10 && m.mobile.replace(/\D/g, '').slice(-10) === normMobile)
+  );
+}
+
+export function mapOrgMemberDocsToMembers(
+  rawDocs: Array<{ id: string; data: Record<string, unknown> }>
+): Member[] {
+  return rawDocs.map(({ id, data }) => ({
+    id,
+    memberId: String(data.memberId ?? id),
+    name: String(data.name ?? data.displayName ?? `Member ${String(data.memberId ?? id)}`),
+    email: String(data.email ?? ''),
+    mobile: String(data.mobile ?? ''),
+    role: (data.role as UserRole) ?? 'AGENT',
+    rank: (data.cadreRank as CadreRank) ?? (data.rank as CadreRank) ?? 'MM',
+    parentMemberId: data.managerUid ? String(data.managerUid) : data.parentMemberId ? String(data.parentMemberId) : null,
+    sponsorId: data.managerUid ? String(data.managerUid) : data.sponsorId ? String(data.sponsorId) : null,
+    kycStatus: (data.kycStatus as Member['kycStatus']) ?? 'PENDING',
+    accountStatus:
+      data.status === 'SUSPENDED'
+        ? 'SUSPENDED'
+        : data.status === 'REVOKED'
+        ? 'INACTIVE'
+        : 'ACTIVE',
+    joiningDate: String(data.createdAt ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+    city: String(data.city ?? 'Amaravati'),
+    directPlotsSold: Number(data.directPlotsSold ?? 0),
+    teamSalesValue: Number(data.teamSalesValue ?? 0),
+    personalSalesValue: Number(data.personalSalesValue ?? 0),
+    bankMasked: String(data.bankMasked ?? 'XXXX-0000'),
+    walletAvailable: Number(data.walletAvailable ?? 0),
+    walletPending: Number(data.walletPending ?? 0),
+    walletReserved: Number(data.walletReserved ?? 0),
+  }));
+}
+
+export function applyOrgMembersToHierarchyState(
+  localMembers: Member[],
+  cloudMembers: Member[]
+): {
+  cloudMembers: Member[];
+  conflictIds: string[];
+  localOnlyMemberCount: number;
+} {
+  const merged = mergeCloudAndLocalRecords(cloudMembers, localMembers, (m) => m.memberId);
+  return {
+    cloudMembers,
+    conflictIds: merged.conflictIds,
+    localOnlyMemberCount: merged.localOnlyIds.length,
+  };
+}
 
 interface PersistedHierarchyState {
   kycReviews: KycReviewRecord[];
@@ -100,6 +239,8 @@ export interface HierarchyContextValue {
   promotionRequests: PromotionRequestRecord[];
   complianceChecks: NetworkComplianceAuditResult[];
   audits: NetworkAuditRecord[];
+  hierarchyOrgSyncState: HierarchyOrgSyncState;
+  refreshHierarchyOrgWorkspace: () => Promise<void>;
 
   onboardMember: (input: MemberOnboardingInput) => HierarchyActionResult<Member>;
   reviewMemberKyc: (
@@ -169,26 +310,179 @@ export function HierarchyProvider({ children }: { children: React.ReactNode }) {
   const { allWalletAccounts } = useFinancialStore();
 
   const [state, setState] = useState<PersistedHierarchyState>(loadInitialHierarchyState);
+  const [hierarchyOrgSyncState, setHierarchyOrgSyncState] = useState<HierarchyOrgSyncState>(
+    INITIAL_HIERARCHY_ORG_SYNC_STATE
+  );
+  const [cloudMembers, setCloudMembers] = useState<Member[] | null>(null);
+  const hierarchyActorRef = useRef<OrgActorContext | null>(null);
+
+  const loadHierarchyOrgWorkspace = useCallback(
+    async (actor: OrgActorContext) => {
+      const wsRes = resolveAuthorizedOrgWorkspace(actor);
+      if (!wsRes.ok || !wsRes.data) {
+        setHierarchyOrgSyncState({
+          ...INITIAL_HIERARCHY_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: actor.uid,
+          role: actor.resolvedRole.role,
+          error: wsRes.message ?? 'Organization hierarchy access restricted.',
+        });
+        setCloudMembers([]);
+        setState({
+          kycReviews: [],
+          transferRequests: [],
+          promotionRequests: [],
+          complianceChecks: [],
+          audits: [],
+        });
+        return;
+      }
+
+      const orgWsId = wsRes.data;
+      const role = actor.resolvedRole.role;
+
+      // CUSTOMER has zero internal organization directory access
+      if (role === 'CUSTOMER') {
+        setHierarchyOrgSyncState({
+          ...INITIAL_HIERARCHY_ORG_SYNC_STATE,
+          mode: 'ORG_FIRESTORE',
+          workspaceId: orgWsId,
+          actorUid: actor.uid,
+          role,
+          lastSyncedAt: new Date().toLocaleTimeString(),
+        });
+        setCloudMembers([]);
+        setState({
+          kycReviews: [],
+          transferRequests: [],
+          promotionRequests: [],
+          complianceChecks: [],
+          audits: [],
+        });
+        return;
+      }
+
+      setHierarchyOrgSyncState((prev) => ({
+        ...prev,
+        mode: 'ORG_FIRESTORE',
+        workspaceId: orgWsId,
+        actorUid: actor.uid,
+        role,
+        syncing: true,
+        offline: false,
+        error: null,
+      }));
+
+      let rawDocs: Array<{ id: string; data: Record<string, unknown> }> = [];
+      if (role === 'AGENT') {
+        const ownRes = await getOwnOrgMemberProfile<Record<string, unknown>>(actor);
+        if (!ownRes.ok) {
+          const isOffline = ownRes.code === 'OFFLINE_UNAVAILABLE';
+          setHierarchyOrgSyncState((prev) => ({
+            ...prev,
+            mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+            syncing: false,
+            offline: isOffline,
+            error: ownRes.message ?? 'Unable to load own organization member profile.',
+          }));
+          return;
+        }
+        rawDocs = ownRes.data ? [ownRes.data] : [];
+      } else {
+        const listRes = await queryOrgCollection<Record<string, unknown>>(actor, 'members');
+        if (!listRes.ok) {
+          const isOffline = listRes.code === 'OFFLINE_UNAVAILABLE';
+          setHierarchyOrgSyncState((prev) => ({
+            ...prev,
+            mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+            syncing: false,
+            offline: isOffline,
+            error: listRes.message ?? 'Unable to load organization member directory.',
+          }));
+          return;
+        }
+        rawDocs = listRes.data ?? [];
+      }
+
+      const mappedMembers = mapOrgMemberDocsToMembers(rawDocs);
+      const mergeSummary = applyOrgMembersToHierarchyState(members, mappedMembers);
+      setCloudMembers(mergeSummary.cloudMembers);
+      setHierarchyOrgSyncState((prev) => ({
+        ...prev,
+        mode: 'ORG_FIRESTORE',
+        syncing: false,
+        offline: false,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+        error: null,
+        conflictIds: mergeSummary.conflictIds,
+        localOnlyMemberCount: mergeSummary.localOnlyMemberCount,
+      }));
+    },
+    [members]
+  );
+
+  const refreshHierarchyOrgWorkspace = useCallback(async () => {
+    if (!hierarchyActorRef.current) return;
+    await loadHierarchyOrgWorkspace(hierarchyActorRef.current);
+  }, [loadHierarchyOrgWorkspace]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        hierarchyActorRef.current = null;
+        setHierarchyOrgSyncState(INITIAL_HIERARCHY_ORG_SYNC_STATE);
+        setCloudMembers(null);
+        setState(loadInitialHierarchyState());
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        hierarchyActorRef.current = actor;
+        await loadHierarchyOrgWorkspace(actor);
+      } catch (err) {
+        hierarchyActorRef.current = null;
+        setHierarchyOrgSyncState({
+          ...INITIAL_HIERARCHY_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve organization hierarchy role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadHierarchyOrgWorkspace]);
+
+  useEffect(() => {
+    if (hierarchyOrgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       localStorage.setItem(HIERARCHY_STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore quota failures
     }
-  }, [state]);
+  }, [state, hierarchyOrgSyncState.mode]);
+
+  const effectiveMembers = useMemo(
+    () => (hierarchyOrgSyncState.mode === 'LOCAL_DEMO' || cloudMembers === null ? members : cloudMembers),
+    [hierarchyOrgSyncState.mode, cloudMembers, members]
+  );
 
   const capabilities = useMemo(() => getHierarchyCapabilities(activeRole), [activeRole]);
 
   const actorMember = useMemo(
-    () => resolveMemberByKey(members, activeMemberId),
-    [members, activeMemberId]
+    () => resolveMemberByKey(effectiveMembers, activeMemberId),
+    [effectiveMembers, activeMemberId]
   );
   const actorName = actorMember?.name ?? activeRole;
 
   const visibleMembers = useMemo(
-    () => filterMembersForRole(activeRole, activeMemberId, members),
-    [activeRole, activeMemberId, members]
+    () => filterMembersForRole(activeRole, activeMemberId, effectiveMembers),
+    [activeRole, activeMemberId, effectiveMembers]
   );
 
   const nextMemberIdPreview = useMemo(() => generateNextMemberId(members), [members]);
@@ -284,7 +578,26 @@ export function HierarchyProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    const validation = validateMemberOnboarding(input, members);
+    if (
+      !canExecuteHierarchyMemberMutation({
+        mode: hierarchyOrgSyncState.mode,
+        isVerifiedAdmin: Boolean(hierarchyActorRef.current?.resolvedRole.isAdmin),
+      })
+    ) {
+      return {
+        ok: false,
+        error: 'Organization member provisioning requires a verified administrator or trusted backend.',
+      };
+    }
+
+    if (isDuplicateOrgMember(effectiveMembers, { email: input.email, mobile: input.mobile })) {
+      return {
+        ok: false,
+        error: 'Duplicate member detected: email or mobile already exists in the directory.',
+      };
+    }
+
+    const validation = validateMemberOnboarding(input, effectiveMembers);
     if (!validation.valid) {
       return { ok: false, error: validation.errors[0] };
     }
@@ -682,6 +995,8 @@ export function HierarchyProvider({ children }: { children: React.ReactNode }) {
         promotionRequests: scopedPromotionRequests,
         complianceChecks: state.complianceChecks,
         audits: scopedAudits,
+        hierarchyOrgSyncState,
+        refreshHierarchyOrgWorkspace,
         onboardMember,
         reviewMemberKyc,
         changeMemberAccountStatus,

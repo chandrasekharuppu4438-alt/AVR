@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   AuditLog,
   Booking,
@@ -20,6 +21,23 @@ import {
   Venture,
   WalletTransaction,
 } from '../types/aja';
+import { auth } from '../lib/firebase';
+import { isAllowedClientAuditAction } from '../lib/firestoreSync';
+import {
+  OrgActorContext,
+  OrgCollectionName,
+  appendOrgClientAuditLog,
+  createOrgBookingDraft,
+  createOrgLead,
+  createOrgPaymentClaim,
+  createOrgVenture,
+  isOrgRoleStaff,
+  mergeCloudAndLocalRecords,
+  queryOrgCollection,
+  resolveAuthorizedOrgWorkspace,
+  updateOrgLeadStatus,
+} from '../lib/orgFirestoreSync';
+import { fetchTrustedUserRole } from '../lib/roleAuthorization';
 import {
   calculateDifferentialCommission,
   getDefaultPercentagesMap,
@@ -72,10 +90,263 @@ interface ToastMessage {
   tone: 'success' | 'warning' | 'error' | 'info';
 }
 
+export type AjaStoreSyncMode =
+  | 'LOCAL_DEMO'
+  | 'ORG_FIRESTORE'
+  | 'ORG_OFFLINE_FALLBACK'
+  | 'RESTRICTED';
+
+export interface OrgStoreSyncState {
+  mode: AjaStoreSyncMode;
+  workspaceId: string | null;
+  actorUid: string | null;
+  role: UserRole | null;
+  syncing: boolean;
+  offline: boolean;
+  lastSyncedAt: string | null;
+  error: string | null;
+  conflictIds: string[];
+  localOnlyCounts: {
+    ventures: number;
+    leads: number;
+    bookings: number;
+    payments: number;
+    auditLogs: number;
+  };
+}
+
+export const INITIAL_ORG_SYNC_STATE: OrgStoreSyncState = {
+  mode: 'LOCAL_DEMO',
+  workspaceId: null,
+  actorUid: null,
+  role: null,
+  syncing: false,
+  offline: false,
+  lastSyncedAt: null,
+  error: null,
+  conflictIds: [],
+  localOnlyCounts: {
+    ventures: 0,
+    leads: 0,
+    bookings: 0,
+    payments: 0,
+    auditLogs: 0,
+  },
+};
+
+export interface OrgCloudCollectionsPayload {
+  ventures: Venture[];
+  leads: Lead[];
+  bookings: Booking[];
+  payments: Payment[];
+  commissions: CommissionEntry[];
+  auditLogs: AuditLog[];
+}
+
+export function resolveOrgSyncEligibility(actor: OrgActorContext | null): {
+  eligible: boolean;
+  mode: AjaStoreSyncMode;
+  workspaceId: string | null;
+  reason?: string;
+} {
+  if (!actor) {
+    return { eligible: false, mode: 'LOCAL_DEMO', workspaceId: null };
+  }
+  const wsRes = resolveAuthorizedOrgWorkspace(actor);
+  if (!wsRes.ok || !wsRes.data) {
+    return {
+      eligible: false,
+      mode: 'RESTRICTED',
+      workspaceId: null,
+      reason: wsRes.message,
+    };
+  }
+  return {
+    eligible: true,
+    mode: 'ORG_FIRESTORE',
+    workspaceId: wsRes.data,
+  };
+}
+
+export function canExecuteClientFinancialMutationInOrgMode(mode: AjaStoreSyncMode): boolean {
+  return mode === 'LOCAL_DEMO';
+}
+
+export function canCreateVentureInOrgMode(mode: AjaStoreSyncMode, role: UserRole): boolean {
+  if (mode === 'LOCAL_DEMO') return true;
+  if (mode === 'ORG_FIRESTORE') return role === 'CHAIRMAN';
+  return false;
+}
+
+export function canWriteAuditActionInOrgMode(
+  mode: AjaStoreSyncMode,
+  role: UserRole,
+  action: string
+): boolean {
+  if (mode === 'LOCAL_DEMO') return true;
+  if (mode !== 'ORG_FIRESTORE') return false;
+  return isOrgRoleStaff(role) && isAllowedClientAuditAction(action);
+}
+
+export function mapOrgDocsToStoreCollections(raw: {
+  ventures?: Array<{ id: string; data: Record<string, unknown> }>;
+  leads?: Array<{ id: string; data: Record<string, unknown> }>;
+  bookings?: Array<{ id: string; data: Record<string, unknown> }>;
+  payments?: Array<{ id: string; data: Record<string, unknown> }>;
+  commissions?: Array<{ id: string; data: Record<string, unknown> }>;
+  auditLogs?: Array<{ id: string; data: Record<string, unknown> }>;
+}): OrgCloudCollectionsPayload {
+  const ventures: Venture[] = (raw.ventures ?? []).map(({ id, data }) => ({
+    id,
+    ventureCode: String(data.ventureCode ?? id),
+    name: String(data.name ?? 'Venture'),
+    location: String(data.location ?? ''),
+    district: String(data.district ?? ''),
+    state: 'Andhra Pradesh',
+    reraNumber: String(data.reraNumber ?? ''),
+    developer: 'AJA Estates & Infra Pvt. Ltd.',
+    totalAcres: Number(data.totalAcres ?? 0),
+    totalPlots: Number(data.totalPlots ?? 0),
+    defaultRateColumn: (Number(data.defaultRateColumn ?? 2000) as CommissionRateColumn),
+    pricePerSqYd: Number(data.pricePerSqYd ?? 0),
+    launchDate: String(data.launchDate ?? ''),
+    status: (data.status as Venture['status']) ?? 'ACTIVE',
+    tagline: String(data.tagline ?? ''),
+    description: String(data.description ?? ''),
+    highlights: Array.isArray(data.highlights) ? data.highlights.map(String) : [],
+    accentTint: '#C9A45C',
+  }));
+
+  const leads: Lead[] = (raw.leads ?? []).map(({ id, data }) => ({
+    id,
+    leadId: String(data.leadId ?? id),
+    customerName: String(data.customerName ?? 'Prospect'),
+    mobile: String(data.mobile ?? ''),
+    email: String(data.email ?? ''),
+    ventureId: String(data.ventureId ?? ''),
+    plotNumber: data.plotNumber ? String(data.plotNumber) : undefined,
+    budget: Number(data.budget ?? 0),
+    source: (data.source as Lead['source']) ?? 'WEBSITE',
+    status: (data.status as Lead['status']) ?? 'NEW',
+    assignedAgentId: String(data.assignedAgentUid ?? data.assignedAgentId ?? ''),
+    notes: String(data.notes ?? ''),
+    createdAt: String(data.createdAt ?? '').slice(0, 10),
+  }));
+
+  const bookings: Booking[] = (raw.bookings ?? []).map(({ id, data }) => ({
+    id,
+    bookingId: String(data.bookingId ?? id),
+    ventureId: String(data.ventureId ?? ''),
+    plotId: String(data.plotId ?? data.plotNumber ?? ''),
+    plotNumber: String(data.plotNumber ?? ''),
+    customerName: String(data.customerName ?? 'Customer'),
+    customerMobile: String(data.customerMobile ?? ''),
+    agentMemberId: String(data.agentMemberId ?? ''),
+    sponsorChainIds: Array.isArray(data.sponsorChainIds) ? data.sponsorChainIds.map(String) : [],
+    areaSqYd: Number(data.areaSqYd ?? 0),
+    rateColumn: (Number(data.rateColumn ?? 2000) as CommissionRateColumn),
+    agreementAmount: Number(data.agreementAmount ?? 0),
+    advanceAmount: Number(data.advanceAmount ?? 0),
+    collectedAmount: Number(data.collectedAmount ?? 0),
+    status: (data.status as Booking['status']) ?? 'PENDING_APPROVAL',
+    bookedAt: String(data.bookedAt ?? '').slice(0, 10),
+  }));
+
+  const payments: Payment[] = (raw.payments ?? []).map(({ id, data }) => ({
+    id,
+    paymentId: String(data.paymentId ?? id),
+    bookingId: String(data.bookingId ?? ''),
+    customerName: String(data.customerName ?? 'Customer'),
+    amount: Number(data.amount ?? 0),
+    method: (data.method as Payment['method']) ?? 'UPI',
+    reference: String(data.reference ?? ''),
+    status: (data.status as Payment['status']) ?? 'PENDING',
+    paidAt: String(data.paidAt ?? '').slice(0, 10),
+    verifiedBy: data.verifiedBy ? String(data.verifiedBy) : undefined,
+  }));
+
+  const commissions: CommissionEntry[] = (raw.commissions ?? []).map(({ id, data }) => ({
+    id,
+    commissionId: String(data.commissionId ?? id),
+    bookingId: String(data.bookingId ?? ''),
+    paymentId: String(data.paymentId ?? ''),
+    recipientMemberId: String(data.recipientMemberId ?? data.recipientUid ?? ''),
+    recipientName: String(data.recipientName ?? ''),
+    rank: (data.rank as CadreRank) ?? 'MM',
+    differentialPercent: Number(data.differentialPercent ?? 0),
+    eligiblePoolAmount: Number(data.eligiblePoolAmount ?? 0),
+    commissionAmount: Number(data.commissionAmount ?? 0),
+    status: (data.status as CommissionEntry['status']) ?? 'PENDING',
+    createdAt: String(data.createdAt ?? '').slice(0, 10),
+    approvedAt: data.approvedAt ? String(data.approvedAt).slice(0, 10) : undefined,
+  }));
+
+  const auditLogs: AuditLog[] = (raw.auditLogs ?? []).map(({ id, data }) => ({
+    id,
+    timestamp: String(data.timestamp ?? ''),
+    actorName: String(data.actorName ?? 'User'),
+    actorRole: String(data.actorRole ?? 'ORG_MEMBER'),
+    action: String(data.action ?? 'EVENT'),
+    entityRef: String(data.entityRef ?? ''),
+    details: String(data.details ?? ''),
+  }));
+
+  return { ventures, leads, bookings, payments, commissions, auditLogs };
+}
+
+export function applyOrgSnapshotToStoreState(
+  prevState: PersistedState,
+  cloud: OrgCloudCollectionsPayload
+): {
+  nextState: PersistedState;
+  conflictIds: string[];
+  localOnlyCounts: OrgStoreSyncState['localOnlyCounts'];
+} {
+  const ventureMerge = mergeCloudAndLocalRecords(cloud.ventures, prevState.ventures, (v) => v.ventureCode);
+  const leadMerge = mergeCloudAndLocalRecords(cloud.leads, prevState.leads, (l) => l.leadId);
+  const bookingMerge = mergeCloudAndLocalRecords(cloud.bookings, prevState.bookings, (b) => b.bookingId);
+  const paymentMerge = mergeCloudAndLocalRecords(cloud.payments, prevState.payments, (p) => p.paymentId);
+  const auditMerge = mergeCloudAndLocalRecords(cloud.auditLogs, prevState.auditLogs, (a) => a.id);
+
+  const conflictIds = Array.from(
+    new Set([
+      ...ventureMerge.conflictIds,
+      ...leadMerge.conflictIds,
+      ...bookingMerge.conflictIds,
+      ...paymentMerge.conflictIds,
+      ...auditMerge.conflictIds,
+    ])
+  );
+
+  return {
+    // Cloud is strictly authoritative for authenticated org members; local-only demo records
+    // are NOT silently merged into or uploaded to ws_aja_org.
+    nextState: {
+      ...prevState,
+      ventures: cloud.ventures,
+      leads: cloud.leads,
+      bookings: cloud.bookings,
+      payments: cloud.payments,
+      commissions: cloud.commissions,
+      auditLogs: cloud.auditLogs,
+    },
+    conflictIds,
+    localOnlyCounts: {
+      ventures: ventureMerge.localOnlyIds.length,
+      leads: leadMerge.localOnlyIds.length,
+      bookings: bookingMerge.localOnlyIds.length,
+      payments: paymentMerge.localOnlyIds.length,
+      auditLogs: auditMerge.localOnlyIds.length,
+    },
+  };
+}
+
 interface AjaContextValue extends PersistedState {
   activeRole: UserRole;
   activeMemberId: string;
   setActiveRole: (role: UserRole) => void;
+  orgSyncState: OrgStoreSyncState;
+  refreshOrgWorkspace: () => Promise<void>;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   createBooking: (input: {
@@ -282,14 +553,149 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(getInitialState);
   const [activeRole, setActiveRoleState] = useState<UserRole>('CHAIRMAN');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [orgSyncState, setOrgSyncState] = useState<OrgStoreSyncState>(INITIAL_ORG_SYNC_STATE);
+  const orgActorRef = useRef<OrgActorContext | null>(null);
 
   useEffect(() => {
+    if (orgSyncState.mode !== 'LOCAL_DEMO') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore quota failures
     }
-  }, [state]);
+  }, [state, orgSyncState.mode]);
+
+  const loadOrgWorkspaceSnapshot = useCallback(async (actor: OrgActorContext) => {
+    const eligibility = resolveOrgSyncEligibility(actor);
+    if (!eligibility.eligible || !eligibility.workspaceId) {
+      setOrgSyncState({
+        ...INITIAL_ORG_SYNC_STATE,
+        mode: eligibility.mode,
+        actorUid: actor.uid,
+        role: actor.resolvedRole.role,
+        error: eligibility.reason ?? null,
+      });
+      // Restricted/unverified/suspended users must never retain prior org-scoped records
+      if (eligibility.mode === 'RESTRICTED') {
+        setState((prev) => ({
+          ...prev,
+          leads: [],
+          bookings: [],
+          payments: [],
+          commissions: [],
+          auditLogs: [],
+        }));
+      }
+      return;
+    }
+
+    setOrgSyncState((prev) => ({
+      ...prev,
+      mode: 'ORG_FIRESTORE',
+      workspaceId: eligibility.workspaceId,
+      actorUid: actor.uid,
+      role: actor.resolvedRole.role,
+      syncing: true,
+      offline: false,
+      error: null,
+    }));
+
+    const role = actor.resolvedRole.role;
+    const isStaff = isOrgRoleStaff(role);
+    const isManagement = role === 'CHAIRMAN' || role === 'SENIOR_MANAGEMENT' || role === 'MANAGER';
+
+    const queryIfPermitted = async (col: OrgCollectionName, permitted: boolean) => {
+      if (!permitted) return { ok: true as const, data: [] as Array<{ id: string; data: Record<string, unknown> }> };
+      return queryOrgCollection<Record<string, unknown>>(actor, col);
+    };
+
+    const [venturesRes, leadsRes, bookingsRes, paymentsRes, commissionsRes, auditsRes] =
+      await Promise.all([
+        queryIfPermitted('ventures', true),
+        queryIfPermitted('leads', isStaff),
+        queryIfPermitted('bookings', true),
+        queryIfPermitted('payments', true),
+        queryIfPermitted('commissions', isStaff),
+        queryIfPermitted('auditLogs', isManagement),
+      ]);
+
+    const firstFailure = [venturesRes, leadsRes, bookingsRes, paymentsRes, commissionsRes, auditsRes].find(
+      (r) => !r.ok
+    );
+
+    if (firstFailure && !firstFailure.ok) {
+      const isOffline = firstFailure.code === 'OFFLINE_UNAVAILABLE';
+      setOrgSyncState((prev) => ({
+        ...prev,
+        mode: isOffline ? 'ORG_OFFLINE_FALLBACK' : 'RESTRICTED',
+        syncing: false,
+        offline: isOffline,
+        error: firstFailure.message ?? 'Unable to load organization workspace.',
+      }));
+      return;
+    }
+
+    const mapped = mapOrgDocsToStoreCollections({
+      ventures: venturesRes.data ?? [],
+      leads: leadsRes.data ?? [],
+      bookings: bookingsRes.data ?? [],
+      payments: paymentsRes.data ?? [],
+      commissions: commissionsRes.data ?? [],
+      auditLogs: auditsRes.data ?? [],
+    });
+
+    setState((prev) => {
+      const applied = applyOrgSnapshotToStoreState(prev, mapped);
+      setOrgSyncState((syncPrev) => ({
+        ...syncPrev,
+        mode: 'ORG_FIRESTORE',
+        syncing: false,
+        offline: false,
+        lastSyncedAt: new Date().toLocaleTimeString(),
+        error: null,
+        conflictIds: applied.conflictIds,
+        localOnlyCounts: applied.localOnlyCounts,
+      }));
+      return applied.nextState;
+    });
+  }, []);
+
+  const refreshOrgWorkspace = useCallback(async () => {
+    const currentActor = orgActorRef.current;
+    if (!currentActor) return;
+    await loadOrgWorkspaceSnapshot(currentActor);
+  }, [loadOrgWorkspaceSnapshot]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (!nextUser) {
+        orgActorRef.current = null;
+        setOrgSyncState(INITIAL_ORG_SYNC_STATE);
+        setState(getInitialState());
+        return;
+      }
+      try {
+        const resolvedRole = await fetchTrustedUserRole(nextUser);
+        const actor: OrgActorContext = {
+          uid: nextUser.uid,
+          emailVerified: nextUser.emailVerified,
+          resolvedRole,
+        };
+        orgActorRef.current = actor;
+        await loadOrgWorkspaceSnapshot(actor);
+      } catch (err) {
+        orgActorRef.current = null;
+        setOrgSyncState({
+          ...INITIAL_ORG_SYNC_STATE,
+          mode: 'RESTRICTED',
+          actorUid: nextUser.uid,
+          error: err instanceof Error ? err.message : 'Unable to resolve organization role.',
+        });
+      }
+    });
+    return unsub;
+  }, [loadOrgWorkspaceSnapshot]);
 
   const pushToast = (title: string, detail?: string, tone: ToastMessage['tone'] = 'success') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -328,8 +734,13 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const bookingNumber = `AJA-BKG-${String(101 + state.bookings.length).padStart(6, '0')}`;
+    if (state.bookings.some((b) => b.bookingId === bookingNumber)) {
+      pushToast('Duplicate booking', `${bookingNumber} already exists.`, 'warning');
+      return null;
+    }
     const sponsorChainIds = getSponsorChainIds(agentMemberId, state.members);
     const agent = state.members.find((m) => m.memberId === agentMemberId);
+    const isOrgMode = orgSyncState.mode === 'ORG_FIRESTORE';
 
     const newBooking: Booking = {
       id: `bkg-${Date.now()}`,
@@ -346,7 +757,7 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
       agreementAmount: plot.totalPrice,
       advanceAmount,
       collectedAmount: 0,
-      status: 'CONFIRMED',
+      status: isOrgMode ? 'PENDING_APPROVAL' : 'CONFIRMED',
       bookedAt: new Date().toISOString().slice(0, 10),
     };
 
@@ -361,6 +772,24 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
       status: 'PENDING',
       paidAt: new Date().toISOString().slice(0, 10),
     };
+
+    if (isOrgMode && orgActorRef.current) {
+      const actor = orgActorRef.current;
+      void createOrgBookingDraft(actor, newBooking).then((res) => {
+        if (!res.ok) {
+          pushToast('Booking draft failed', res.message ?? 'Could not save booking draft to Firestore.', 'error');
+          return;
+        }
+        void createOrgPaymentClaim(actor, newPayment);
+        void appendOrgClientAuditLog(actor, {
+          id: `aud-${Date.now()}`,
+          action: 'BOOKING_DRAFT_SUBMITTED',
+          entityRef: bookingNumber,
+          details: `Submitted booking draft for Plot ${plot.plotNumber} (${plot.areaSqYd} sq yd).`,
+          actorName: actor.resolvedRole.memberId ?? actor.uid,
+        });
+      });
+    }
 
     setState((prev) => ({
       ...prev,
@@ -402,9 +831,10 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
     reference,
   }) => {
     const booking = state.bookings.find((b) => b.bookingId === bookingId);
+    const paymentId = `PAY-${2001 + state.payments.length}`;
     const payment: Payment = {
       id: `pay-${Date.now()}`,
-      paymentId: `PAY-${2001 + state.payments.length}`,
+      paymentId,
       bookingId,
       customerName: booking?.customerName ?? 'Customer',
       amount,
@@ -413,6 +843,23 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
       status: 'PENDING',
       paidAt: new Date().toISOString().slice(0, 10),
     };
+
+    if (orgSyncState.mode === 'ORG_FIRESTORE' && orgActorRef.current) {
+      const actor = orgActorRef.current;
+      void createOrgPaymentClaim(actor, payment).then((res) => {
+        if (!res.ok) {
+          pushToast('Payment claim blocked', res.message ?? 'Could not submit payment claim.', 'error');
+        } else {
+          void appendOrgClientAuditLog(actor, {
+            id: `aud-${Date.now()}`,
+            action: 'PAYMENT_CLAIM_SUBMITTED',
+            entityRef: payment.paymentId,
+            details: `Submitted PENDING claim of ₹${amount.toLocaleString('en-IN')} against ${bookingId}.`,
+            actorName: actor.resolvedRole.memberId ?? actor.uid,
+          });
+        }
+      });
+    }
 
     setState((prev) => ({
       ...prev,
@@ -436,6 +883,14 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyPayment = (paymentId: string, approve: boolean) => {
+    if (!canExecuteClientFinancialMutationInOrgMode(orgSyncState.mode)) {
+      pushToast(
+        'Backend approval required',
+        'Payment verification and differential commission generation are backend-only in organization mode.',
+        'warning'
+      );
+      return;
+    }
     const payment = state.payments.find((p) => p.paymentId === paymentId);
     if (!payment || payment.status !== 'PENDING') return;
 
@@ -550,6 +1005,14 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const approveCommission = (commissionId: string) => {
+    if (!canExecuteClientFinancialMutationInOrgMode(orgSyncState.mode)) {
+      pushToast(
+        'Backend approval required',
+        'Commission ledger approvals and wallet credits are backend-only in organization mode.',
+        'warning'
+      );
+      return;
+    }
     const entry = state.commissions.find((c) => c.commissionId === commissionId);
     if (!entry || entry.status !== 'PENDING') return;
 
@@ -602,6 +1065,14 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const approveAllPendingCommissions = () => {
+    if (!canExecuteClientFinancialMutationInOrgMode(orgSyncState.mode)) {
+      pushToast(
+        'Backend approval required',
+        'Batch commission approvals are backend-only in organization mode.',
+        'warning'
+      );
+      return;
+    }
     const pending = state.commissions.filter((c) => c.status === 'PENDING');
     if (pending.length === 0) return;
 
@@ -659,6 +1130,14 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const requestPayout = (memberId: string, amount: number): boolean => {
+    if (!canExecuteClientFinancialMutationInOrgMode(orgSyncState.mode)) {
+      pushToast(
+        'Backend approval required',
+        'Payout requests and wallet reservations are backend-only in organization mode.',
+        'warning'
+      );
+      return false;
+    }
     const member = state.members.find((m) => m.memberId === memberId);
     if (!member || member.rank === 'CC') {
       pushToast('Not eligible', 'Chairman Club members are excluded from commissions and payouts.', 'error');
@@ -716,6 +1195,14 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const settlePayout = (payoutId: string, utrReference: string) => {
+    if (!canExecuteClientFinancialMutationInOrgMode(orgSyncState.mode)) {
+      pushToast(
+        'Backend approval required',
+        'Payout settlement is backend-only in organization mode.',
+        'warning'
+      );
+      return;
+    }
     const payout = state.payouts.find((p) => p.payoutId === payoutId);
     if (!payout || payout.status === 'PAID') return;
 
@@ -751,14 +1238,39 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
 
   const submitLead: AjaContextValue['submitLead'] = (input) => {
     const { assignedAgentId, ...rest } = input;
+    const leadId = `LEAD-${1001 + state.leads.length}`;
     const lead: Lead = {
       id: `lead-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      leadId: `LEAD-${1001 + state.leads.length}`,
+      leadId,
       ...rest,
       status: 'NEW',
       assignedAgentId: assignedAgentId ?? 'AJA000009',
       createdAt: new Date().toISOString().slice(0, 10),
     };
+    if (orgSyncState.mode === 'ORG_FIRESTORE' && orgActorRef.current) {
+      const actor = orgActorRef.current;
+      if (!isOrgRoleStaff(actor.resolvedRole.role)) {
+        pushToast('Permission denied', 'Customers cannot create CRM leads in organization mode.', 'error');
+        return lead;
+      }
+      if (state.leads.some((l) => l.leadId === leadId)) {
+        pushToast('Duplicate lead', `${leadId} already exists.`, 'warning');
+        return lead;
+      }
+      void createOrgLead(actor, lead).then((res) => {
+        if (!res.ok) {
+          pushToast('Lead sync failed', res.message ?? 'Could not save lead to organization workspace.', 'error');
+        } else {
+          void appendOrgClientAuditLog(actor, {
+            id: `aud-${Date.now()}`,
+            action: 'LEAD_CAPTURED',
+            entityRef: lead.leadId,
+            details: `Captured ${input.source} lead for venture ${input.ventureId}.`,
+            actorName: actor.resolvedRole.memberId ?? actor.uid,
+          });
+        }
+      });
+    }
     setState((prev) => ({
       ...prev,
       leads: [lead, ...prev.leads],
@@ -780,6 +1292,22 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateLeadStatus = (leadId: string, status: Lead['status']) => {
+    if (orgSyncState.mode === 'ORG_FIRESTORE' && orgActorRef.current) {
+      const actor = orgActorRef.current;
+      void updateOrgLeadStatus(actor, leadId, { status }).then((res) => {
+        if (!res.ok) {
+          pushToast('Lead update failed', res.message ?? 'Could not update lead status in Firestore.', 'error');
+        } else {
+          void appendOrgClientAuditLog(actor, {
+            id: `aud-${Date.now()}`,
+            action: 'LEAD_STATUS_UPDATED',
+            entityRef: leadId,
+            details: `Lead ${leadId} moved to ${status}.`,
+            actorName: actor.resolvedRole.memberId ?? actor.uid,
+          });
+        }
+      });
+    }
     setState((prev) => ({
       ...prev,
       leads: prev.leads.map((l) => (l.leadId === leadId ? { ...l, status } : l)),
@@ -795,6 +1323,20 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const appendExternalAuditLog: AjaContextValue['appendExternalAuditLog'] = (entry) => {
+    if (orgSyncState.mode !== 'LOCAL_DEMO') {
+      if (!canWriteAuditActionInOrgMode(orgSyncState.mode, activeRole, entry.action)) {
+        return;
+      }
+      if (orgActorRef.current) {
+        void appendOrgClientAuditLog(orgActorRef.current, {
+          id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          action: entry.action,
+          entityRef: entry.entityRef,
+          details: entry.details,
+          actorName: entry.actorName ?? activeRole,
+        });
+      }
+    }
     setState((prev) => ({
       ...prev,
       auditLogs: [
@@ -992,6 +1534,20 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
       highlights: ['RERA Ready', '60 ft Avenue Spine', 'Underground Utilities', 'Clubhouse Reserve'],
       accentTint: '#C9A45C',
     };
+
+    if (orgSyncState.mode === 'ORG_FIRESTORE') {
+      if (!canCreateVentureInOrgMode(orgSyncState.mode, activeRole)) {
+        pushToast('Chairman required', 'Only an active workspace Chairman may create ventures.', 'error');
+        return newVenture;
+      }
+      if (orgActorRef.current) {
+        void createOrgVenture(orgActorRef.current, newVenture).then((res) => {
+          if (!res.ok) {
+            pushToast('Venture sync failed', res.message ?? 'Could not create venture in Firestore.', 'error');
+          }
+        });
+      }
+    }
 
     const rowLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
     const facings: Plot['facing'][] = ['East', 'North', 'North-East', 'West', 'South', 'Corner'];
@@ -1425,6 +1981,8 @@ export function AjaStoreProvider({ children }: { children: React.ReactNode }) {
         activeRole,
         activeMemberId: ROLE_DEFAULT_MEMBER[activeRole],
         setActiveRole,
+        orgSyncState,
+        refreshOrgWorkspace,
         toasts,
         dismissToast,
         createBooking,

@@ -1,0 +1,29 @@
+{
+  "name": "aja-real-estate-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Trusted Node.js 22 + TypeScript + Express financial backend for AJA Real Estate (ajarealventures)",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test tests/backendFoundation.test.ts tests/idempotencyService.test.ts tests/idempotencyMiddleware.test.ts tests/auditService.test.ts tests/auditValidation.test.ts tests/correlationId.test.ts tests/stage15_2Integration.test.ts tests/stage15_3Unit.test.ts tests/stage15_4Unit.test.ts tests/stage15_5Unit.test.ts",
+    "test:emulator": "npx --prefix .. firebase emulators:exec --only firestore --project demo-aja-stage15-5 \"tsx --test tests/stage15_3.emulator.test.ts tests/stage15_4.emulator.test.ts tests/stage15_5.emulator.test.ts\""
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.2"
+  }
+}

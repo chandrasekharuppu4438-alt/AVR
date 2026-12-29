@@ -61,6 +61,7 @@ import {
   projectPropertyForPublic,
   projectVentureForPublic,
 } from '../../lib/publicProjection';
+import { getPublicReleaseCapabilities } from '../../lib/publicReleaseConfig';
 import {
   CADRE_ORDER_ASC,
   COMMISSION_RATE_COLUMNS,
@@ -827,7 +828,13 @@ export function PublicWebsite({ onOpenPortal }: PublicWebsiteProps) {
                   </p>
                 </div>
 
-                <DifferentialSimulator />
+                {getPublicReleaseCapabilities().allowDifferentialSimulator ? (
+                  <DifferentialSimulator />
+                ) : (
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-6 text-sm text-[#A9A69E]">
+                    Interactive commission simulation is disabled in restricted informational public mode pending regulatory &amp; policy review (DEC-01 / DEC-02).
+                  </div>
+                )}
               </div>
             </section>
 
@@ -976,7 +983,7 @@ export function PublicWebsite({ onOpenPortal }: PublicWebsiteProps) {
         />
       )}
 
-      {modalState && (
+      {modalState && getPublicReleaseCapabilities().allowPlotBookingModal && (
         <PlotBookingModal
           plot={modalState.plot}
           venture={activeVenture}
