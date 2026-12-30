@@ -47,11 +47,13 @@ export function createCommissionReversalService(db: Firestore) {
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
 
-        const [origSnap, lockSnap, idemSnap] = await Promise.all([
-          tx.get(origRef),
-          tx.get(lockRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        // Batch point-document reads into a single atomic RPC to avoid parallel tx.get races
+        const initialSnaps = idemRef
+          ? await tx.getAll(origRef, lockRef, idemRef)
+          : await tx.getAll(origRef, lockRef);
+        const origSnap = initialSnaps[0];
+        const lockSnap = initialSnaps[1];
+        const idemSnap = idemRef ? initialSnaps[2] : null;
 
         if (!origSnap.exists) {
           throw commissionNotFoundError(originalLedgerEntryId);
