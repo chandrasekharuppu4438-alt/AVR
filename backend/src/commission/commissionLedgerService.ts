@@ -105,12 +105,12 @@ export function createCommissionLedgerService(db: Firestore) {
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
 
-        const [pSnap, procSnap, membersSnap, idemSnap] = await Promise.all([
-          tx.get(paymentRef),
-          tx.get(procEventRef),
-          tx.get(membersCol),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        const initialSnaps = idemRef
+          ? await tx.getAll(paymentRef, procEventRef, idemRef)
+          : await tx.getAll(paymentRef, procEventRef);
+        const pSnap = initialSnaps[0];
+        const procSnap = initialSnaps[1];
+        const idemSnap = idemRef ? initialSnaps[2] : null;
 
         if (!pSnap.exists) {
           throw commissionNotFoundError(input.paymentId);
@@ -138,11 +138,9 @@ export function createCommissionLedgerService(db: Firestore) {
           .collection(`workspaces/${workspaceId}/payments`)
           .where('bookingId', '==', payment.bookingId);
 
-        const [bSnap, existingLedgerSnap, bookingPaymentsSnap] = await Promise.all([
-          tx.get(bookingRef),
-          tx.get(bookingLedgerQuery),
-          tx.get(bookingPaymentsQuery),
-        ]);
+        // Execute remaining document and query reads sequentially within the transaction
+        // so sibling RPCs never race a server-aborted transaction with INVALID_ARGUMENT.
+        const bSnap = await tx.get(bookingRef);
 
         if (!bSnap.exists) {
           throw commissionBusinessError('Linked booking record does not exist.');
@@ -156,6 +154,10 @@ export function createCommissionLedgerService(db: Firestore) {
             `Booking "${booking.bookingId}" in status "${booking.status}" is not eligible for commission posting.`
           );
         }
+
+        const membersSnap = await tx.get(membersCol);
+        const existingLedgerSnap = await tx.get(bookingLedgerQuery);
+        const bookingPaymentsSnap = await tx.get(bookingPaymentsQuery);
 
         const memberNodes: CommissionMemberNode[] = [];
         for (const doc of membersSnap.docs) {
