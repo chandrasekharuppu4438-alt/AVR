@@ -43,14 +43,14 @@ export function createFirestoreWebhookReplayStore(db: Firestore): WebhookReplayS
       );
 
       return db.runTransaction(async (tx) => {
-        const replaySnap = await tx.get(replayRef);
+        // Fetch replay marker, payment, and booking in one atomic RPC to prevent concurrent tx.get races
+        const [replaySnap, pSnap, bSnap] = await tx.getAll(replayRef, paymentRef, bookingRef);
         if (replaySnap.exists) {
           throw paymentConflictError(
             `Webhook event "${input.payload.eventId}" has already been processed.`
           );
         }
 
-        const [pSnap, bSnap] = await Promise.all([tx.get(paymentRef), tx.get(bookingRef)]);
         if (!pSnap.exists) {
           throw paymentNotFoundError(input.payload.paymentId);
         }

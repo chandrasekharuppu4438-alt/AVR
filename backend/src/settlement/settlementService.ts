@@ -98,31 +98,33 @@ export function createSettlementService(db: Firestore) {
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
 
-        const [
-          batchSnap,
-          idemSnap,
-          ledgerSnaps,
-          reversalSnaps,
-          lockSnaps,
-        ] = await Promise.all([
-          tx.get(bRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-          Promise.all(
-            input.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/commissionLedger/${id}`))
-            )
-          ),
-          Promise.all(
-            input.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/commissionReversals/${id}`))
-            )
-          ),
-          Promise.all(
-            input.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/settlementLedgerLocks/${id}`))
-            )
-          ),
-        ]);
+        const ledgerRefs = input.ledgerEntryIds.map((id) =>
+          db.doc(`workspaces/${workspaceId}/commissionLedger/${id}`)
+        );
+        const reversalRefs = input.ledgerEntryIds.map((id) =>
+          db.doc(`workspaces/${workspaceId}/commissionReversals/${id}`)
+        );
+        const lockRefs = input.ledgerEntryIds.map((id) =>
+          db.doc(`workspaces/${workspaceId}/settlementLedgerLocks/${id}`)
+        );
+
+        // Fetch all point documents in a single atomic RPC to prevent concurrent tx.get races
+        const allSnaps = await tx.getAll(
+          bRef,
+          ...(idemRef ? [idemRef] : []),
+          ...ledgerRefs,
+          ...reversalRefs,
+          ...lockRefs
+        );
+        let offset = 0;
+        const batchSnap = allSnaps[offset++];
+        const idemSnap = idemRef ? allSnaps[offset++] : null;
+        const n = input.ledgerEntryIds.length;
+        const ledgerSnaps = allSnaps.slice(offset, offset + n);
+        offset += n;
+        const reversalSnaps = allSnaps.slice(offset, offset + n);
+        offset += n;
+        const lockSnaps = allSnaps.slice(offset, offset + n);
 
         if (batchSnap.exists) {
           throw settlementConflictError(`Settlement batch "${batchId}" already exists.`);
@@ -328,10 +330,9 @@ export function createSettlementService(db: Firestore) {
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
 
-        const [bSnap, idemSnap] = await Promise.all([
-          tx.get(bRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        const headerSnaps = idemRef ? await tx.getAll(bRef, idemRef) : await tx.getAll(bRef);
+        const bSnap = headerSnaps[0];
+        const idemSnap = idemRef ? headerSnaps[1] : null;
         if (!bSnap.exists) {
           throw settlementNotFoundError(batchId);
         }
@@ -344,23 +345,24 @@ export function createSettlementService(db: Firestore) {
           );
         }
 
-        const [ledgerSnaps, reversalSnaps, lockSnaps] = await Promise.all([
-          Promise.all(
-            batch.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/commissionLedger/${id}`))
-            )
-          ),
-          Promise.all(
-            batch.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/commissionReversals/${id}`))
-            )
-          ),
-          Promise.all(
-            batch.ledgerEntryIds.map((id) =>
-              tx.get(db.doc(`workspaces/${workspaceId}/settlementLedgerLocks/${id}`))
-            )
-          ),
-        ]);
+        const n = batch.ledgerEntryIds.length;
+        const detailSnaps =
+          n > 0
+            ? await tx.getAll(
+                ...batch.ledgerEntryIds.map((id) =>
+                  db.doc(`workspaces/${workspaceId}/commissionLedger/${id}`)
+                ),
+                ...batch.ledgerEntryIds.map((id) =>
+                  db.doc(`workspaces/${workspaceId}/commissionReversals/${id}`)
+                ),
+                ...batch.ledgerEntryIds.map((id) =>
+                  db.doc(`workspaces/${workspaceId}/settlementLedgerLocks/${id}`)
+                )
+              )
+            : [];
+        const ledgerSnaps = detailSnaps.slice(0, n);
+        const reversalSnaps = detailSnaps.slice(n, n * 2);
+        const lockSnaps = detailSnaps.slice(n * 2, n * 3);
 
         const sourceEntries = ledgerSnaps.map((s) =>
           s.exists ? (s.data() as CommissionLedgerEntry) : null
@@ -460,10 +462,9 @@ export function createSettlementService(db: Firestore) {
         const idemRef = ctx.idempotencyRecordId
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
-        const [bSnap, idemSnap] = await Promise.all([
-          tx.get(bRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        const headerSnaps = idemRef ? await tx.getAll(bRef, idemRef) : await tx.getAll(bRef);
+        const bSnap = headerSnaps[0];
+        const idemSnap = idemRef ? headerSnaps[1] : null;
         if (!bSnap.exists) throw settlementNotFoundError(batchId);
 
         const batch = bSnap.data() as SettlementBatchRecord;
@@ -547,10 +548,9 @@ export function createSettlementService(db: Firestore) {
         const idemRef = ctx.idempotencyRecordId
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
-        const [bSnap, idemSnap] = await Promise.all([
-          tx.get(bRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        const headerSnaps = idemRef ? await tx.getAll(bRef, idemRef) : await tx.getAll(bRef);
+        const bSnap = headerSnaps[0];
+        const idemSnap = idemRef ? headerSnaps[1] : null;
         if (!bSnap.exists) throw settlementNotFoundError(batchId);
 
         const batch = bSnap.data() as SettlementBatchRecord;
@@ -643,10 +643,9 @@ export function createSettlementService(db: Firestore) {
         const idemRef = ctx.idempotencyRecordId
           ? idempotencyRef(workspaceId, ctx.idempotencyRecordId)
           : null;
-        const [bSnap, idemSnap] = await Promise.all([
-          tx.get(bRef),
-          idemRef ? tx.get(idemRef) : Promise.resolve(null),
-        ]);
+        const headerSnaps = idemRef ? await tx.getAll(bRef, idemRef) : await tx.getAll(bRef);
+        const bSnap = headerSnaps[0];
+        const idemSnap = idemRef ? headerSnaps[1] : null;
         if (!bSnap.exists) throw settlementNotFoundError(batchId);
 
         const batch = bSnap.data() as SettlementBatchRecord;
