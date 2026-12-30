@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
+    "test": "tsx --test tests/chapter1.test.ts tests/chapter2.test.ts tests/chapter3.test.ts tests/chapter4.test.ts tests/chapter5.test.ts tests/chapter6.test.ts tests/chapter7.test.ts tests/chapter8.test.ts tests/chapter9.test.ts tests/chapter10.test.ts tests/chapter11.test.ts tests/chapter12.test.ts tests/firebaseMigration.test.ts tests/orgFirestoreSync.test.ts tests/ajaStoreOrgMigration.test.ts tests/bookingOrgMigration.test.ts tests/crmOrgMigration.test.ts tests/devOpsOrgMigration.test.ts tests/governanceOrgMigration.test.ts tests/hierarchyOrgMigration.test.ts tests/operationsOrgMigration.test.ts tests/readinessOrgMigration.test.ts tests/phase14IntegrationAudit.test.ts tests/phase30Integration.test.ts",
     "test:rules": "firebase emulators:exec --only firestore --project ajarealventures \"tsx --test tests/firestoreRules.emulator.test.ts\""
   },
   "dependencies": {

@@ -13,7 +13,7 @@
     "build": "tsc -p tsconfig.json",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test tests/backendFoundation.test.ts tests/idempotencyService.test.ts tests/idempotencyMiddleware.test.ts tests/auditService.test.ts tests/auditValidation.test.ts tests/correlationId.test.ts tests/stage15_2Integration.test.ts tests/stage15_3Unit.test.ts tests/stage15_4Unit.test.ts tests/stage15_5Unit.test.ts",
-    "test:emulator": "npx --prefix .. firebase emulators:exec --only firestore --project demo-aja-stage15-5 \"tsx --test tests/stage15_3.emulator.test.ts tests/stage15_4.emulator.test.ts tests/stage15_5.emulator.test.ts\""
+    "test:emulator": "npx --prefix .. firebase emulators:exec --only firestore --project demo-aja-stage15-5 \"tsx --test tests/stage15_3.emulator.test.ts tests/stage15_4.emulator.test.ts tests/stage15_5.emulator.test.ts tests/phase30E2E.emulator.test.ts\""
   },
   "dependencies": {
     "dotenv": "^17.2.3",
