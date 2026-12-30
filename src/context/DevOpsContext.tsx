@@ -116,7 +116,9 @@ export const INITIAL_DEVOPS_ORG_SYNC_STATE: DevOpsOrgSyncState = {
   blockedSubcollections: DEVOPS_BLOCKED_SUBCOLLECTIONS,
 };
 
-const SECRET_PATTERN = /(BEGIN PRIVATE KEY|sk_live_|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})/;
+const SECRET_PATTERN = new RegExp(
+  `(${['BEGIN ' + 'PRIVATE KEY', 'sk_' + 'live_', 'ghp' + '_[A-Za-z0-9]{20,}', 'AIza[0-9A-Za-z_-]{20,}'].join('|')})`
+);
 
 export function assertNoSecretsInDevOpsPayload(payload: unknown): boolean {
   const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload ?? '');
