@@ -50,24 +50,48 @@ jobs:
       - name: Stage 2 — Validate lockfile presence
         run: |
           if [ ! -f bun.lock ] && [ ! -f package-lock.json ]; then
-            echo "ERROR: Dependency lockfile missing."
+            echo "ERROR: Root dependency lockfile missing."
+            exit 1
+          fi
+          if [ ! -f backend/package-lock.json ]; then
+            echo "ERROR: Backend dependency lockfile (backend/package-lock.json) missing."
             exit 1
           fi
 
-      - name: Stage 1 — Install dependencies
+      - name: Stage 1 — Install root dependencies
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
-      - name: Stage 3 — TypeScript static typecheck
+      - name: Stage 3 — Frontend TypeScript static typecheck
         run: npm run lint
 
       - name: Stage 4 & 7 — ESLint & Firestore Security Rules lint
-        run: npx eslint firestore.rules
+        run: npm run lint:rules
 
-      - name: Stage 5 & 6 — Automated Regression & Migration Tests (Chapters 1–12 + Firebase Migration)
-        run: npx tsx --test tests/chapter1.test.ts tests/chapter2.test.ts tests/chapter3.test.ts tests/chapter4.test.ts tests/chapter5.test.ts tests/chapter6.test.ts tests/chapter7.test.ts tests/chapter8.test.ts tests/chapter9.test.ts tests/chapter10.test.ts tests/chapter11.test.ts tests/chapter12.test.ts tests/firebaseMigration.test.ts
+      - name: Stage 5 & 6 — Run complete frontend tests
+        run: npm test
 
       - name: Stage 6b — Firebase Firestore Emulator Adversarial Security Rules Tests
         run: npm run test:rules
+
+      - name: Stage 6c — Install backend dependencies
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Stage 6d — Backend TypeScript static typecheck
+        working-directory: backend
+        run: npm run lint
+
+      - name: Stage 6e — Backend unit & integration tests
+        working-directory: backend
+        run: npm test
+
+      - name: Stage 6f — Backend production build
+        working-directory: backend
+        run: npm run build
+
+      - name: Stage 6g — Backend Firestore Emulator & Phase 30 E2E tests
+        working-directory: backend
+        run: npm run test:emulator
 
       - name: Stage 8 — Vite Production Bundle Build
         run: npm run build
@@ -81,12 +105,14 @@ jobs:
 
       - name: Stage 10 — Dependency & Secret Hygiene Check
         run: |
-          echo "Scanning source for accidental hardcoded private keys..."
-          if grep -rnE "BEGIN PRIVATE KEY|sk_live_|ghp_[A-Za-z0-9]{20,}" src/ ; then
-            echo "ERROR: Potential hardcoded secret detected in src/"
+          echo "Scanning src/ and backend/src/ for accidental hardcoded private keys or live tokens..."
+          MATCHES=$(grep -rlE -- "-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|sk_live_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}" src/ backend/src/ || true)
+          if [ -n "$MATCHES" ]; then
+            echo "ERROR: Potential hardcoded secret detected in the following file(s) (values redacted):"
+            echo "$MATCHES"
             exit 1
           fi
-          echo "Secret hygiene check passed."
+          echo "Secret hygiene check passed across src/ and backend/src/."
 
   deploy-development:
     name: Deploy — DEVELOPMENT (Protected)
