@@ -609,3 +609,69 @@ test('Emulator C: Concurrent booking approvals, concurrent payment verifications
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Emulator 15.3 Phase 34C: Concurrent identical webhook replay race returns [200, 409] with single receipt', async () => {
+  const { server } = startEmulatorApp();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    await seedBooking({
+      bookingId: 'BK_WH_RACE_34C',
+      workspaceId: WORKSPACE_ID,
+      ownerId: 'uid_agent',
+      ventureId: 'V_1',
+      plotNumber: 'P-34C',
+      customerName: 'Webhook Race Customer',
+      agentMemberId: 'MEM_AGENT_1',
+      assignedAgentUid: 'uid_agent',
+      seniorManagementUid: 'uid_sm_hyd',
+      orgUnitId: 'org_hyd',
+      areaSqYd: 100,
+      rateColumn: 1000,
+      agreementAmount: 100_000,
+      collectedAmount: 0,
+      status: 'APPROVED',
+    });
+    await db.doc(`workspaces/${WORKSPACE_ID}/payments/PAY_WH_RACE_34C`).set({
+      paymentId: 'PAY_WH_RACE_34C',
+      workspaceId: WORKSPACE_ID,
+      bookingId: 'BK_WH_RACE_34C',
+      ownerId: 'uid_agent',
+      customerName: 'Webhook Race Customer',
+      amount: 50_000,
+      currency: 'INR',
+      method: 'BANK_TRANSFER',
+      reference: 'UTR_WH_RACE_34C',
+      status: 'PENDING',
+    });
+
+    const payload = {
+      eventId: 'evt_wh_race_34c',
+      paymentId: 'PAY_WH_RACE_34C',
+      bookingId: 'BK_WH_RACE_34C',
+      amount: 50_000,
+      currency: 'INR',
+      externalReference: 'UTR_WH_RACE_34C',
+      status: 'CAPTURED',
+    };
+    const rawBody = JSON.stringify(payload);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = computeWebhookHmacSignature(rawBody, ts, WEBHOOK_SECRET);
+    const headers = { 'x-webhook-signature': sig, 'x-webhook-timestamp': ts };
+
+    const [w1, w2] = await Promise.all([
+      httpJson(port, 'POST', '/api/v1/webhooks/payments/razorpay', { headers, body: payload }),
+      httpJson(port, 'POST', '/api/v1/webhooks/payments/razorpay', { headers, body: payload }),
+    ]);
+    assert.deepEqual([w1.status, w2.status].sort(), [200, 409]);
+
+    const receiptsSnap = await db
+      .collection(`workspaces/${WORKSPACE_ID}/webhookEvents`)
+      .where('eventId', '==', 'evt_wh_race_34c')
+      .get();
+    assert.equal(receiptsSnap.size, 1);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

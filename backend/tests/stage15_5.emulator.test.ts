@@ -559,3 +559,97 @@ test('Emulator 15.5 Concurrency: Concurrent settlement creation/approval and pay
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Emulator 15.5 Phase 34C: Multi-entry concurrent settlement creation, idempotency replay & payload mismatch', async () => {
+  await seedEmulatorFixtures();
+  const multiLedgerIds = ['led_34c_1', 'led_34c_2', 'led_34c_3', 'led_34c_4'];
+  for (const id of [...multiLedgerIds, 'led_34c_idem']) {
+    await db.doc(`workspaces/${WORKSPACE_ID}/commissionLedger/${id}`).set({
+      ledgerEntryId: id,
+      workspaceId: WORKSPACE_ID,
+      bookingId: 'BK_34C',
+      paymentId: 'PAY_34C',
+      sourceCollectionEventId: 'PAY_34C',
+      beneficiaryUid: 'uid_agent',
+      beneficiaryMemberId: 'MEM_AGENT',
+      beneficiaryRole: 'AGENT',
+      beneficiaryCadre: 'MM',
+      commissionRateColumn: 1000,
+      commissionRatePerSqYd: 1000,
+      plotAreaSqYd: 100,
+      applicableBaseAmountPaise: 10_000_000,
+      cumulativeEntitlement: 50,
+      previousEligibleEntitlement: 0,
+      differentialPercentage: 50,
+      commissionAmountPaise: 250_000,
+      entryType: 'COMMISSION_CREDIT',
+      status: 'APPROVED',
+      calculationVersion: 'AJA-DIFF-PAISE-v8.2-BACKEND',
+      calculationReference: `CALC-${id}`,
+      orgUnitId: 'org_hyd',
+      teamId: 'team_alpha',
+      createdAt: 1,
+      createdBy: 'uid_chair',
+      correlationId: 'corr_seed_34c',
+      schemaVersion: '1.0.0',
+    });
+  }
+
+  const server = startEmulatorApp();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+
+  try {
+    // 1. Two concurrent multi-entry (N=4) settlement batch creations over identical ledger entries
+    const [m1, m2] = await Promise.all([
+      httpJson(port, 'POST', '/api/v1/settlements/batches', {
+        token: 'token_chair',
+        idempotencyKey: 'idem_34c_multi_1',
+        body: { batchId: 'STL_34C_A', ledgerEntryIds: multiLedgerIds },
+      }),
+      httpJson(port, 'POST', '/api/v1/settlements/batches', {
+        token: 'token_sm_hyd',
+        idempotencyKey: 'idem_34c_multi_2',
+        body: { batchId: 'STL_34C_B', ledgerEntryIds: multiLedgerIds },
+      }),
+    ]);
+    assert.deepEqual([m1.status, m2.status].sort(), [201, 409]);
+
+    const batchASnap = await db.doc(`workspaces/${WORKSPACE_ID}/settlementBatches/STL_34C_A`).get();
+    const batchBSnap = await db.doc(`workspaces/${WORKSPACE_ID}/settlementBatches/STL_34C_B`).get();
+    assert.equal(Number(batchASnap.exists) + Number(batchBSnap.exists), 1);
+    const winningBatchId = batchASnap.exists ? 'STL_34C_A' : 'STL_34C_B';
+
+    for (const id of multiLedgerIds) {
+      const lockSnap = await db.doc(`workspaces/${WORKSPACE_ID}/settlementLedgerLocks/${id}`).get();
+      assert.equal(lockSnap.exists, true);
+      assert.equal((lockSnap.data() as { batchId: string }).batchId, winningBatchId);
+    }
+
+    // 2. Duplicate Idempotency-Key sequential replay & payload mismatch conflict
+    const first = await httpJson(port, 'POST', '/api/v1/settlements/batches', {
+      token: 'token_chair',
+      idempotencyKey: 'idem_34c_replay_key',
+      body: { batchId: 'STL_34C_IDEM', ledgerEntryIds: ['led_34c_idem'] },
+    });
+    assert.equal(first.status, 201);
+
+    const replay = await httpJson(port, 'POST', '/api/v1/settlements/batches', {
+      token: 'token_chair',
+      idempotencyKey: 'idem_34c_replay_key',
+      body: { batchId: 'STL_34C_IDEM', ledgerEntryIds: ['led_34c_idem'] },
+    });
+    assert.equal(replay.status, 201);
+    assert.equal(replay.headers.get('x-idempotency-replayed'), 'true');
+    assert.equal(replay.body.data.batchId, 'STL_34C_IDEM');
+
+    const mismatch = await httpJson(port, 'POST', '/api/v1/settlements/batches', {
+      token: 'token_chair',
+      idempotencyKey: 'idem_34c_replay_key',
+      body: { batchId: 'STL_34C_IDEM_OTHER', ledgerEntryIds: ['led_34c_idem'] },
+    });
+    assert.equal(mismatch.status, 409);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
